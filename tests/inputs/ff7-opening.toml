@@ -1,0 +1,17 @@
+# Final Fantasy VII disc 1, scripted on the pad from a cold boot: CROSS during the opening
+# credits brings up the title (the Buster Sword; the kernel's C(06h) patch decoys keep the
+# game's early-card-IRQ patch harmless), UP to NEW GAME, CIRCLE (US FF7 confirms with
+# CIRCLE) starts the opening FMV: the starfield, Aerith, Midgar (M5: MDEC + XA streaming).
+
+[[step]]
+at = 1500
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 1900
+buttons = ["UP"]
+frames = 6
+[[step]]
+at = 2000
+buttons = ["CIRCLE"]
+frames = 6

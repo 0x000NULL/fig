@@ -54,6 +54,39 @@ pub const KMEM_SIZE: u32 = 0x2000;
 // ---- BIOS window trampolines ---------------------------------------------------------------
 
 /// The HLE trap word for `code`.
+/// What games' kernel patches see at C(06h), the exception handler (psx-spx "Patches"): they
+/// fetch it from GetC0Table, copy code over its body at +28h (the cop0r13 patch, verifying the
+/// original words first in Metal Gear Solid's variant), +70h (uninstalling the early card IRQ
+/// vector) and +80h (a lightgun handler), and Final Fantasy VII and Metal Gear Solid decode the
+/// `lui`/`addiu` pair at +70h/+74h as the early card IRQ handler's address and patch its +28h.
+/// Fig's exception handling is native, so C(06h) points at this decoy in kernel RAM (kuseg, as
+/// the BIOS's 00000C80h): its first words jump to the real C(06h), the rest only take the
+/// patches, and nothing ever runs them.
+pub const C06_DECOY: u32 = 0x1400;
+/// The early card IRQ handler the decoy's +70h/+74h pair names (100h bytes, never run).
+pub const EARLY_CARD_DECOY: u32 = 0x1500;
+
+fn install_patch_decoys(sys: &mut System) {
+    for a in (C06_DECOY..EARLY_CARD_DECOY + 0x100).step_by(4) {
+        wr32(sys, a, 0);
+    }
+    let real = c_tramp(6);
+    // lui k0,hi; ori k0,k0,lo; jr k0; nop
+    let jump = [0x3C1A_0000 | real >> 16, 0x375A_0000 | (real & 0xFFFF), 0x0340_0008, 0];
+    // The handler body the cop0r13 patch expects at +28h (psx-spx "@@ori_data").
+    let body = [0xAF41_0004, 0xAF42_0008, 0xAF43_000C, 0xAF5F_007C, 0x4003_7000, 0];
+    for (i, w) in jump.iter().enumerate() {
+        wr32(sys, C06_DECOY + 4 * i as u32, *w);
+    }
+    for (i, w) in body.iter().enumerate() {
+        wr32(sys, C06_DECOY + 0x28 + 4 * i as u32, *w);
+    }
+    // lui k0,hi(early); addiu k0,k0,lo(early): the patches add the two low halves unsigned.
+    wr32(sys, C06_DECOY + 0x70, 0x3C1A_0000 | EARLY_CARD_DECOY >> 16);
+    wr32(sys, C06_DECOY + 0x74, 0x275A_0000 | (EARLY_CARD_DECOY & 0xFFFF));
+    wr32(sys, C_TABLE + 6 * 4, C06_DECOY);
+}
+
 pub const fn trap(code: u32) -> u32 {
     HLE_OP << 26 | (code & 0xF_FFFF) << 6
 }
@@ -289,6 +322,7 @@ pub fn install(sys: &mut System, cpu: &mut Cpu, cnf: &SystemCnf) {
     for n in 0..C_COUNT {
         wr32(sys, C_TABLE + n * 4, c_tramp(n));
     }
+    install_patch_decoys(sys);
 
     // Kernel memory: ExCBs/PCB are fixed above; TCBs and EvCBs come from E000h.
     sys.kernel.kmem_next = KMEM;
@@ -474,5 +508,28 @@ pub(crate) fn missing(sys: &mut System, table: u32, n: u32) {
         sys.kernel.missing.push((key, 1));
         let t = ["A", "B", "C"].get(table as usize).copied().unwrap_or("?");
         sys.tty.push_str(&format!("[fig] kernel: {t}({n:02X}h) not implemented\n"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The early card IRQ patch (psx-spx "Patches", as Final Fantasy VII and Metal Gear Solid
+    /// run it) finds the handler from C(06h)+70h/+74h and writes at +28h: inside the decoy.
+    #[test]
+    fn the_patch_decoys_take_the_early_card_irq_patch() {
+        let mut sys = System::new();
+        install_patch_decoys(&mut sys);
+        let c06 = rd32(&sys, C_TABLE + 6 * 4);
+        assert_eq!(c06, C06_DECOY);
+        let (w70, w74) = (rd32(&sys, c06 + 0x70), rd32(&sys, c06 + 0x74));
+        let early = ((w70 & 0xFFFF) << 16) + (w74 & 0xFFFF);
+        assert_eq!(early, EARLY_CARD_DECOY);
+        assert!(early + 0x28 + 0x40 <= EARLY_CARD_DECOY + 0x100, "the copied words stay in the decoy");
+        assert_eq!(rd32(&sys, c06 + 0x28), 0xAF41_0004, "Metal Gear Solid's verify sees the original body");
+        // The jump to the real C(06h): lui/ori k0, jr k0.
+        let target = (rd32(&sys, c06) & 0xFFFF) << 16 | (rd32(&sys, c06 + 4) & 0xFFFF);
+        assert_eq!(target, c_tramp(6));
     }
 }

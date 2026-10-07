@@ -161,6 +161,18 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA) |
 
+## Kernel patches (M5)
+
+Games patch the BIOS kernel through B(56h) GetC0Table / B(57h) GetB0Table (psx-spx "Patches",
+which lists the known sequences). Fig's exception handling is native, so C(06h) points at a decoy
+in kernel RAM (`kernel::C06_DECOY`, 1400h): its first words jump to the real C(06h), +28h holds
+the handler body the cop0r13 patch verifies, and +70h/+74h are the `lui`/`addiu` pair the early
+card IRQ patch decodes, naming a second decoy (`EARLY_CARD_DECOY`, 1500h). Patches land there and
+never run. Final Fantasy VII runs psx-spx's "elo2" early_card_irq_patch at 80048B44h when the
+title comes up; before the decoy it stored through a garbage address (DBE at 80048B94h). Other
+patches (the B(57h) card delay, pad and lightgun handlers) are not handled yet: a title that
+uses one gets an entry here.
+
 ## Memory cards (M4)
 
 The kernel's card driver is HLE (`fig-core/src/kernel/card.rs`, psx-spx "Memory Card Functions").
