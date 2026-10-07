@@ -1,0 +1,36 @@
+# Crash Bandicoot, scripted on the pad from a cold boot: START at the title, CROSS on START
+# (a new game), CROSS on the island map enters N. Sanity Beach; then Crash runs up the beach,
+# jumps the first crates and spins (M5: the GTE-rendered levels in play).
+
+[[step]]
+at = 1850
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 1950
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 2400
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 3000
+buttons = ["UP"]
+frames = 25
+[[step]]
+at = 3030
+buttons = ["SQUARE"]
+frames = 6
+[[step]]
+at = 3100
+buttons = ["UP"]
+frames = 200
+[[step]]
+at = 3150
+buttons = ["CROSS"]
+frames = 10
+[[step]]
+at = 3250
+buttons = ["SQUARE"]
+frames = 6

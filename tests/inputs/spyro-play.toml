@@ -1,0 +1,39 @@
+# Spyro the Dragon, scripted on the pad from a cold boot: PRESS START, CROSS through the menu
+# (a new game; the card in slot 1 gets its save file), START repeatedly through the intro
+# cutscene into the Artisans home world; then Spyro walks to the first crystal statue and
+# frees Nestor (M5: the GTE-rendered world in play).
+
+[[step]]
+at = 1850
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 2000
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 2200
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 2400
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 3000
+buttons = ["START"]
+frames = 6
+every = 120
+until = 5300
+[[step]]
+at = 5700
+buttons = ["UP"]
+frames = 150
+[[step]]
+at = 5900
+buttons = ["CROSS"]
+frames = 8
+[[step]]
+at = 6000
+buttons = ["SQUARE"]
+frames = 40

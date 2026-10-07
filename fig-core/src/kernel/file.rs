@@ -121,7 +121,12 @@ pub fn write(sys: &mut System, fd: u32, src: u32, len: u32) -> u32 {
     if f.card.is_none() {
         return 0;
     }
-    card::transfer(sys, fd, &f, src, len, true)
+    let r = card::transfer(sys, fd, &f, src, len, true);
+    if sys.kernel.trace {
+        let line = format!("[fig] write fd {fd} pos {:x} len {len:x}: {r:x} (errno {})\n", f.pos, sys.kernel.errno);
+        sys.tty.push_str(&line);
+    }
+    r
 }
 
 /// B(54h) _get_errno / B(55h) _get_error(fd) (Fig keeps one error for all handles).

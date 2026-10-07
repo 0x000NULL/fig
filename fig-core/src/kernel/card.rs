@@ -439,9 +439,11 @@ pub fn transfer(sys: &mut System, fd: u32, f: &OpenFile, buf: u32, len: u32, wri
         // Asynchronous: done on interrupt level, reported with the handle's event and SwCARD.
         let busy = if write { BUSY_WRITE } else { BUSY_READ };
         command(sys, slot, busy, READY, &[(HW_CARD, IOE), (fd, IOE), (SW_CARD, IOE)]);
-    } else {
-        sys.advance_bulk(sectors as u64 * SECTOR_CYCLES);
+        // Nothing has moved yet when the call returns, so the count is 0: Spyro loops on
+        // `while (write(fd, buf, 1400h) != 0)` after an async open (COMPAT "Memory cards").
+        return 0;
     }
+    sys.advance_bulk(sectors as u64 * SECTOR_CYCLES);
     n
 }
 

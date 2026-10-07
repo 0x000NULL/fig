@@ -171,6 +171,11 @@ Two behaviours psx-spx leaves open, chosen for SotN and **unverified on hardware
   sector (a write keeps the rest of that sector) and the position advances to the next sector.
   psx-spx asks for multiples; SotN reads 2B8h asynchronously when listing its saves. To gate on
   a test program if one covering card I/O turns up.
+- An asynchronous read or write (opened with bit 15) returns 0: nothing has moved when the call
+  returns, and completion comes as events. psx-spx gives write's result only as "Number of bytes
+  written". Spyro's save code is the evidence: it loops `while (write(fd, buf, 1400h) != 0)` after
+  an async open (the loop at 800672D4h-800672E8h), so returning the count made it write past its 1-block file
+  and spin on "CREATING SAVE FILE...". SotN's async 2B8h read works either way.
 
 Save states keep the live cards (`Psx::load_state`): a load never rolls a save back, and a card
 that differs from the one the state was made with reads to the game as newly inserted (FLAG

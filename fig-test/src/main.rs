@@ -50,6 +50,9 @@ struct Args {
     /// Log every kernel call to the TTY.
     #[arg(long)]
     trace_kernel: bool,
+    /// Disassemble main RAM at the end: ADDR:COUNT in hex (e.g. 800672a0:40).
+    #[arg(long)]
+    disasm: Option<String>,
     /// Log CD-ROM register writes and responses (printed with --tty).
     #[arg(long)]
     trace_cd: bool,
@@ -123,6 +126,16 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     if args.tty {
         print!("{}", psx.tty());
         println!("--- end of tty ---");
+    }
+    if let Some(spec) = &args.disasm {
+        let (at, n) = spec.split_once(':').ok_or_else(|| anyhow::anyhow!("--disasm ADDR:COUNT"))?;
+        let at = u32::from_str_radix(at.trim_start_matches("0x"), 16)?;
+        for i in 0..u32::from_str_radix(n, 16)? {
+            let pc = at.wrapping_add(4 * i);
+            let o = (pc & 0x1F_FFFC) as usize;
+            let op = u32::from_le_bytes(psx.sys.mem.ram[o..o + 4].try_into().unwrap());
+            println!("{pc:08x}: {op:08x}  {}", fig_core::cpu::disasm::disasm(op, pc));
+        }
     }
     if let Some(h) = &psx.sys.kernel.halted {
         println!("halted: {h}");
