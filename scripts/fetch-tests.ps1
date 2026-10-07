@@ -6,6 +6,7 @@
   - JaCzekanski/ps1-tests (MIT), release build-158 -> $FIG_TESTS_DIR/ps1-tests
     (CPU, GPU, GTE, DMA, timers, CD-ROM, MDEC, SPU test EXEs, with psx.log / vram.png references
     recorded on hardware; the prebuilt diffvram tools are not unpacked)
+  - SingleStepTests/r3000 (MIT) at scripts/sst-pin.txt -> $FIG_TESTS_DIR/r3000 (24 MB)
 
 .PARAMETER TestsDir
   Defaults to $env:FIG_TESTS_DIR, else <repo>/tools/tests.
@@ -39,6 +40,20 @@ if ((Test-Path $pin) -and ((Get-Content $pin -TotalCount 1).Trim() -eq $sha)) {
     if (Test-Path $tools) { Remove-Item -Recurse -Force $tools }
     Set-Content -Path $pin -Value $sha -NoNewline
     Write-Host 'ps1-tests: build-158'
+}
+
+$sst = (Get-Content (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'sst-pin.txt') -TotalCount 1).Trim()
+$sstDir = Join-Path $TestsDir 'r3000'
+if (-not (Test-Path (Join-Path $sstDir '.git'))) {
+    git init -q $sstDir
+    git -C $sstDir remote add origin https://github.com/SingleStepTests/r3000.git
+}
+if ((git -C $sstDir rev-parse -q --verify HEAD 2>$null) -ne $sst) {
+    git -C $sstDir fetch -q --depth 1 origin $sst
+    git -C $sstDir checkout -q --detach FETCH_HEAD
+    Write-Host "r3000 SST: $sst"
+} else {
+    Write-Host 'r3000 SST: cached'
 }
 
 Write-Host ""

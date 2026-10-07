@@ -5,6 +5,7 @@
 #
 # - JaCzekanski/ps1-tests (MIT) release build-158 (2021-04-22): tests.zip, SHA-256 pinned, into
 #   <tests dir>/ps1-tests. Its prebuilt diffvram tools are not unpacked (never run).
+# - SingleStepTests/r3000 (MIT) at scripts/sst-pin.txt into <tests dir>/r3000 (24 MB).
 set -eu
 DIR="$1"
 mkdir -p "$DIR"
@@ -23,4 +24,16 @@ else
     rm -rf "$DIR/ps1-tests/tools" "$tmp"
     echo "$PS1_TESTS_SHA" > "$DIR/ps1-tests/.fig-pin"
     echo "ps1-tests: build-158"
+fi
+
+SST="$(head -n1 "$(dirname "$0")/sst-pin.txt")"
+if [ "$(git -C "$DIR/r3000" rev-parse -q --verify HEAD 2>/dev/null)" != "$SST" ]; then
+    rm -rf "$DIR/r3000"
+    git init -q "$DIR/r3000"
+    git -C "$DIR/r3000" remote add origin https://github.com/SingleStepTests/r3000.git
+    git -C "$DIR/r3000" fetch -q --depth 1 origin "$SST"
+    git -C "$DIR/r3000" checkout -q --detach FETCH_HEAD
+    echo "r3000 SST: $SST"
+else
+    echo "r3000 SST: cached"
 fi
