@@ -15,6 +15,7 @@ pub mod exe;
 pub mod gpu;
 pub mod irq;
 pub mod kernel;
+pub mod mdec;
 pub mod sio;
 pub mod system;
 pub mod timers;

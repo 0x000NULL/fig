@@ -13,6 +13,7 @@ use crate::dma::{self, Dma};
 use crate::gpu::Gpu;
 use crate::irq::{self, Irq};
 use crate::kernel::Kernel;
+use crate::mdec::Mdec;
 use crate::sio::{self, Sio0};
 use crate::timers::Timers;
 
@@ -33,6 +34,7 @@ pub struct System {
     pub cdrom: Cdrom,
     /// The controller ports: pads and memory cards.
     pub sio0: Sio0,
+    pub mdec: Mdec,
     /// The serial port (nothing attached).
     pub sio1: sio::Sio1,
     /// SPU registers as plain storage until M6 (1F801C00h-1F801FFFh, halfwords).
@@ -71,6 +73,7 @@ impl System {
             gpu: Gpu::default(),
             cdrom: Cdrom::new(),
             sio0: Sio0::new(),
+            mdec: Mdec::new(),
             sio1: sio::Sio1::default(),
             spu_regs: vec![0; 0x200],
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
@@ -218,8 +221,12 @@ impl System {
             0x800..=0x803 => u32::from_ne_bytes([self.cdrom.read8(0); 4]),
             0x810..=0x813 => self.gpu.read(),
             0x814..=0x817 => self.gpu.status(),
-            0x820..=0x823 => 0,           // MDEC: M5
-            0x824..=0x827 => 0x8004_0000, // MDEC status: FIFO empty, idle (psx-spx reset value)
+            0x820..=0x823 => {
+                let v = self.mdec.read();
+                self.try_dma(dma::MDEC_IN);
+                v
+            }
+            0x824..=0x827 => self.mdec.status(),
             0xC00..=0xFFF => {
                 let i = ((off - 0xC00) / 2) as usize & !1;
                 self.spu_regs[i] as u32 | (self.spu_regs[i + 1] as u32) << 16
@@ -279,6 +286,16 @@ impl System {
                 self.reschedule();
             }
             0x810 => self.gpu.gp0(v),
+            0x820 => {
+                self.mdec.write(word);
+                self.try_dma(dma::MDEC_IN);
+                self.try_dma(dma::MDEC_OUT);
+            }
+            0x824 => {
+                self.mdec.control(word);
+                self.try_dma(dma::MDEC_IN);
+                self.try_dma(dma::MDEC_OUT);
+            }
             0x814 => {
                 self.gpu.gp1(v);
                 self.reschedule();
@@ -315,10 +332,17 @@ impl System {
         }
         let words = match c.sync_mode() {
             0 => self.dma_block(n),
+            // The MDEC's channels move a block per data request (psx-spx "DMA Channels",
+            // "MDEC I/O Ports"): a transfer pauses, still busy, when the request drops, and goes
+            // on when the device raises it again (System::try_dma from the MDEC's ports).
+            1 if matches!(n, dma::MDEC_IN | dma::MDEC_OUT) => self.dma_requested_blocks(n),
             1 => self.dma_block(n),
             2 => self.dma_list(n),
             _ => 0,
         };
+        if words == 0 && self.dma.ch[n].busy() && c.sync_mode() == 1 {
+            return;
+        }
         // The CPU is held for the transfer (~1.0625 cycles per word for RAM-speed channels).
         let per_word = match n {
             dma::CDROM => 40,
@@ -327,15 +351,60 @@ impl System {
             _ => 1,
         };
         self.advance((words * per_word + words / 16).max(1));
+        if c.sync_mode() == 1 && self.dma.ch[n].bcr >> 16 != 0 {
+            return; // paused on the device's request, blocks still to go
+        }
         if self.dma.complete(n) {
             self.irq.raise(irq::DMA);
         }
+    }
+
+    /// SyncMode 1 on the MDEC's channels: whole blocks while the device requests them. Leaves
+    /// MADR and the block count where it stopped. Returns the word count.
+    fn dma_requested_blocks(&mut self, n: usize) -> u32 {
+        let c = self.dma.ch[n];
+        let bs = match c.bcr & 0xFFFF {
+            0 => 0x1_0000,
+            w => w,
+        };
+        let mut blocks = match c.bcr >> 16 {
+            0 => 0x1_0000,
+            b => b,
+        };
+        let mut addr = c.madr;
+        let mut words = 0;
+        while blocks > 0 && self.dreq(n) {
+            for _ in 0..bs {
+                if n == dma::MDEC_IN {
+                    let w = self.ram_word(addr);
+                    self.mdec.write(w);
+                } else {
+                    let w = self.mdec.read_dma();
+                    self.set_ram_word(addr, w);
+                }
+                addr = addr.wrapping_add(c.step()) & 0xFF_FFFF;
+            }
+            words += bs;
+            blocks -= 1;
+        }
+        if words == 0 {
+            return 0;
+        }
+        self.dma.ch[n].madr = addr;
+        self.dma.ch[n].bcr = (blocks & 0xFFFF) << 16 | (c.bcr & 0xFFFF);
+        if n == dma::MDEC_IN {
+            // New input may have made output: let a waiting DMA1 go on.
+            self.try_dma(dma::MDEC_OUT);
+        }
+        words
     }
 
     /// Whether channel `n`'s device is requesting a transfer.
     fn dreq(&self, n: usize) -> bool {
         match n {
             dma::GPU => self.gpu.status() & (1 << 25) != 0,
+            dma::MDEC_IN => self.mdec.dreq0(),
+            dma::MDEC_OUT => self.mdec.dreq1(),
             _ => false,
         }
     }

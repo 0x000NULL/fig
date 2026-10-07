@@ -119,6 +119,24 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 | ps1-tests gpu/version-detect | runs | reports GPU version 2 (no reference) |
 | ps1-tests gpu/animated-triangle | runs | no reference |
 
+## MDEC (M5)
+
+`fig-core/src/mdec.rs`, from psx-spx "Macroblock Decoder", decodes functionally (each block as
+its data arrives, a colour macroblock whole after Y4), with DREQ-gated SyncMode 1 on DMA0/DMA1.
+The decode is not bit-exact: psx-spx says the hardware IDCT "results aren't perfect" next to
+its own formula, and gives the YUV fixed point as "unknown". The rules found are in CLEAN-ROOM.
+Measured against the hardware results (**gate rule pending**):
+
+| Program | Result |
+|---|---|
+| ps1-tests mdec/4bit | the 32 decoded bytes exact; VRAM exact (0 pixels). The other log lines come from an older build (it prints `blockSize=0x8`; the build-158 EXE and source use 20h, so its 8-word read is 0 blocks, i.e. 10000h, and times out, on hardware too) |
+| ps1-tests mdec/8bit | 54 of 64 bytes exact, the rest ±1; VRAM: 2 pixels differ, by one 5-bit step |
+| ps1-tests mdec/frame 15-bit (DMA) | 9,252 of 76,800 pixels differ, every one by ±1 step in a channel (88% exact) |
+| ps1-tests mdec/frame 24-bit (DMA) | 69% of the bytes exact, 95% within ±1, 99.9% within ±3, the worst 7 (the dump keeps 15 bits a VRAM word, so a high byte's bit 7 is not compared, and a small step across it shows as ±125-127) |
+| ps1-tests mdec/frame, PIO builds | as the DMA builds except the last 16-pixel stripe, which is never written: the source spins on "out FIFO empty" after every word, the last one included, and step-by-step-log shows hardware's FIFO is empty there too (`8604FFFFh`). The shared dump is the DMA build's |
+| ps1-tests mdec/step-by-step-log | timing (the FIFO depths and when a block comes out), M7 |
+| ps1-tests mdec/movie | runs (no reference) |
+
 ## Titles
 
 All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pinned in
@@ -126,7 +144,7 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 
 | Title | Boot file | Entry | Stack (SYSTEM.CNF) | Notes |
 |---|---|---|---|---|
-| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Pending M5: frames ~444-1050 are black because the game is streaming `/LOGO15XA.STR` (an MDEC + XA movie, interleaved Form2, read in mode C0h); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660. **M4: playable on the pad, and a save survives a reboot** (`sotn-save`, `tests/inputs/sotn-save.toml`, cold boot, no states): the prologue won, Alucard through the Entrance (Death scene included) to the first save room; UP at the GTE-drawn crystal saves BASLUS-00067DRAX00 (1 block); `reboot_at = 36600`; file select lists it (A / Entrance / lv 2 / 0:07:59 / 2.8%) and CROSS loads it back into the save room. Seven shots, reviewed and pinned 2026-10-07 |
+| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Frames ~444-1050 are its Konami logo movie, `/LOGO15XA.STR` (MDEC + XA, interleaved Form2, read in mode C0h): black until M5, **plays from M5** (silent until the SPU, M6); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660. **M4: playable on the pad, and a save survives a reboot** (`sotn-save`, `tests/inputs/sotn-save.toml`, cold boot, no states): the prologue won, Alucard through the Entrance (Death scene included) to the first save room; UP at the GTE-drawn crystal saves BASLUS-00067DRAX00 (1 block); `reboot_at = 36600`; file select lists it (A / Entrance / lv 2 / 0:07:59 / 2.8%) and CROSS loads it back into the save room. Seven shots, reviewed and pinned 2026-10-07 |
 | Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | |

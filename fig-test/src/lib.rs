@@ -173,10 +173,14 @@ pub fn load_vram_png(path: &Path) -> anyhow::Result<Vec<u16>> {
         info.height
     );
     let ch = info.color_type.samples();
-    anyhow::ensure!(ch >= 3, "{}: not an RGB image", path.display());
+    // Greyscale dumps (ps1-tests mdec/4bit, 8bit) carry one channel, plus alpha if any.
+    let rgb = |p: &[u8]| if ch >= 3 { [p[0], p[1], p[2]] } else { [p[0]; 3] };
     Ok(buf[..info.buffer_size()]
         .chunks_exact(ch)
-        .map(|p| (p[0] >> 3) as u16 | ((p[1] >> 3) as u16) << 5 | ((p[2] >> 3) as u16) << 10)
+        .map(|p| {
+            let [r, g, b] = rgb(p);
+            (r >> 3) as u16 | ((g >> 3) as u16) << 5 | ((b >> 3) as u16) << 10
+        })
         .collect())
 }
 
