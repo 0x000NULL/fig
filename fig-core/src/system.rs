@@ -7,6 +7,7 @@
 //! write queue, load shadow).
 
 use crate::bus::{BIOS_SIZE, Memory, RAM_SIZE, Region, region};
+use crate::cdrom::Cdrom;
 use crate::cpu::{Bus, BusError, Cpu, Size};
 use crate::dma::{self, Dma};
 use crate::gpu::Gpu;
@@ -26,6 +27,8 @@ pub struct System {
     pub timers: Timers,
     pub dma: Dma,
     pub gpu: Gpu,
+    /// The CD-ROM controller, with the inserted disc.
+    pub cdrom: Cdrom,
     /// SPU registers as plain storage until M6 (1F801C00h-1F801FFFh, halfwords).
     pub spu_regs: Vec<u16>,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
@@ -60,6 +63,7 @@ impl System {
             timers: Timers::new(),
             dma: Dma::default(),
             gpu: Gpu::default(),
+            cdrom: Cdrom::new(),
             spu_regs: vec![0; 0x200],
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
@@ -103,7 +107,7 @@ impl System {
         if !self.in_hblank {
             e = e.min(self.hblank_start());
         }
-        e.min(self.timers.next_event())
+        e.min(self.timers.next_event()).min(self.cdrom.next_event())
     }
 
     fn run_events(&mut self) {
@@ -125,6 +129,9 @@ impl System {
             break;
         }
         self.timers.catch_up(self.now, &mut self.irq);
+        if self.now >= self.cdrom.next_event() {
+            self.cdrom.run(self.now, &mut self.irq);
+        }
         self.next_event = self.compute_next_event();
     }
 
@@ -161,6 +168,15 @@ impl System {
         }
     }
 
+    /// Advances a long stretch (a synchronous kernel transfer), running events in order.
+    pub fn advance_bulk(&mut self, mut cycles: u64) {
+        while cycles > 0 {
+            let step = cycles.min(1 << 16);
+            self.advance(step as u32);
+            cycles -= step;
+        }
+    }
+
     /// Recomputes the next event after a register write that may move it.
     fn reschedule(&mut self) {
         self.next_event = self.compute_next_event();
@@ -183,7 +199,8 @@ impl System {
                 self.reschedule();
                 v
             }
-            0x800..=0x803 => 0x18, // CD-ROM: M4 (index 0, parameter FIFO empty, ready)
+            // A word read at 1F801800h repeats HSTS four times (psx-spx "Misc").
+            0x800..=0x803 => u32::from_ne_bytes([self.cdrom.read8(0); 4]),
             0x810..=0x813 => self.gpu.read(),
             0x814..=0x817 => self.gpu.status(),
             0x820..=0x823 => 0,           // MDEC: M5
@@ -217,6 +234,10 @@ impl System {
             }
             o @ 0x100..=0x12C => {
                 self.timers.write(self.now, &mut self.irq, o - 0x100 + (phys & 3), v);
+                self.reschedule();
+            }
+            0x800 => {
+                self.cdrom.write8(phys & 3, v as u8, self.now, &mut self.irq);
                 self.reschedule();
             }
             0x810 => self.gpu.gp0(v),
@@ -326,7 +347,8 @@ impl System {
             } else {
                 let w = match n {
                     dma::GPU => self.gpu.read(),
-                    _ => 0, // MDEC out, CD-ROM, SPU: M4-M6
+                    dma::CDROM => self.cdrom.dma_word(),
+                    _ => 0, // MDEC out, SPU: M5-M6
                 };
                 self.set_ram_word(addr, w);
             }
@@ -424,6 +446,17 @@ impl Bus for System {
                 let mut b = [0u8; 4];
                 b[..size as usize].copy_from_slice(&self.mem.bios[o..(o + size as usize).min(BIOS_SIZE)]);
                 Ok(u32::from_le_bytes(b))
+            }
+            // The CD-ROM's registers are 8-bit with read side effects (FIFOs): a byte read
+            // takes one byte, a halfword read of RDDATA two (psx-spx "RDDATA").
+            Region::Other(p @ 0x1F80_1800..=0x1F80_1803) if size != Size::Word => {
+                self.advance(8);
+                let v = match size {
+                    Size::Half if p & 3 == 2 => self.cdrom.read_data() as u32 | (self.cdrom.read_data() as u32) << 8,
+                    _ => self.cdrom.read8(p & 3) as u32,
+                };
+                self.reschedule();
+                Ok(v)
             }
             Region::Other(p @ 0x1F80_1000..=0x1F80_1FFF) => {
                 self.advance(4);

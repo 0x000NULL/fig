@@ -6,6 +6,7 @@
 pub mod bios;
 pub mod boot;
 pub mod bus;
+pub mod cdrom;
 pub mod cnf;
 pub mod cpu;
 pub mod disc;
@@ -32,8 +33,6 @@ pub const CYCLES_PER_FRAME: u64 = 263 * 4305 / 2;
 pub struct Psx {
     pub cpu: Cpu,
     pub sys: System,
-    /// The inserted disc, if any.
-    pub disc: Option<Disc>,
     /// What the last boot loaded.
     pub boot: Option<BootInfo>,
     /// Frames run since power-on.
@@ -51,7 +50,7 @@ impl Default for Psx {
 
 impl Psx {
     pub fn new() -> Psx {
-        Psx { cpu: Cpu::default(), sys: System::new(), disc: None, boot: None, frame: 0, pad: 0 }
+        Psx { cpu: Cpu::default(), sys: System::new(), boot: None, frame: 0, pad: 0 }
     }
 
     /// Direct-boots a bare PS-X EXE (no disc).
@@ -63,7 +62,7 @@ impl Psx {
     /// Inserts `disc` and direct-boots it.
     pub fn boot_disc(&mut self, mut disc: Disc) -> Result<&BootInfo, BootError> {
         let info = boot::boot_disc(self, &mut disc)?;
-        self.disc = Some(disc);
+        self.sys.cdrom.disc = Some(disc);
         Ok(self.boot.insert(info))
     }
 

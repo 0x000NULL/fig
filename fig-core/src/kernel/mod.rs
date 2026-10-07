@@ -15,6 +15,7 @@
 //! at a return trampoline; the kernel's work in progress is a stack of [`Task`]s resumed there.
 
 mod exc;
+mod file;
 mod funcs;
 mod printf;
 
@@ -158,6 +159,10 @@ pub struct Kernel {
     pub missing: Vec<(u32, u32)>,
     /// Log every kernel call to the TTY log (debugging).
     pub trace: bool,
+    /// Open files by handle (`file.rs`).
+    pub files: Vec<Option<file::OpenFile>>,
+    /// Notes already logged once.
+    pub noted: Vec<String>,
 }
 
 // ---- guest memory helpers --------------------------------------------------------------------
@@ -246,6 +251,9 @@ fn jump_stub(sys: &mut System, at: u32, r: u32, target: u32) {
 pub fn install(sys: &mut System, cpu: &mut Cpu, cnf: &SystemCnf) {
     build_bios(&mut sys.mem.bios);
     sys.kernel = Kernel { tcb_count: cnf.tcb.max(1), evcb_count: cnf.event, stack_top: cnf.stack, ..Kernel::default() };
+    // psx-spx "CDROM Functions": the BIOS calls _96_init() before the boot executable, which
+    // initialises the drive. Leave the controller as that does (its IRQ handlers are M4).
+    sys.cdrom.bios_init();
     wr32(sys, RAM_SIZE_MB, 2);
     wr32(sys, RAM_SIZE_MB + 4, 0);
     wr32(sys, RAM_SIZE_MB + 8, 0xFF);

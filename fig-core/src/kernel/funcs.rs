@@ -25,6 +25,12 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
     let a3 = cpu.r[reg::A3];
     let v: u32 = match (table, n) {
         // ---- A ----------------------------------------------------------------------------
+        // File functions (A(00h)-A(04h) are the same as B(32h)-B(36h)).
+        (0, 0x00) | (1, 0x32) => super::file::open(sys, a0, a1),
+        (0, 0x01) | (1, 0x33) => super::file::lseek(sys, a0, a1, a2),
+        (0, 0x02) | (1, 0x34) => super::file::read(sys, a0, a1, a2),
+        (0, 0x03) | (1, 0x35) => 0, // write: the CD-ROM returns 0; memory cards M4
+        (0, 0x04) | (1, 0x36) => super::file::close(sys, a0),
         (0, 0x0A) => {
             // todigit
             let c = a0 as u8;

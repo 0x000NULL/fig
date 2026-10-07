@@ -34,6 +34,9 @@ struct Args {
     /// Log every kernel call to the TTY.
     #[arg(long)]
     trace_kernel: bool,
+    /// Log CD-ROM register writes and responses (printed with --tty).
+    #[arg(long)]
+    trace_cd: bool,
     /// Write all of VRAM (1024x512) as a PNG at the end.
     #[arg(long)]
     vram: Option<PathBuf>,
@@ -45,6 +48,9 @@ struct Args {
 fn run(args: &Args) -> anyhow::Result<bool> {
     let mut psx = fig_test::open(&args.image)?;
     psx.sys.kernel.trace = args.trace_kernel;
+    if args.trace_cd {
+        psx.sys.cdrom.trace = Some(String::new());
+    }
     println!("{}", fig_test::boot_line(&args.image, &psx));
     if args.boot {
         return Ok(true);
@@ -73,6 +79,9 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     let dt = start.elapsed().as_secs_f64();
     if let Some(p) = &args.png {
         fig_test::write_png(&psx, p)?;
+    }
+    if let Some(t) = &psx.sys.cdrom.trace {
+        print!("{t}");
     }
     if args.tty {
         print!("{}", psx.tty());
