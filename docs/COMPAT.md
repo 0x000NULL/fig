@@ -108,12 +108,23 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 
 | Title | Boot file | Entry | Stack (SYSTEM.CNF) | Notes |
 |---|---|---|---|---|
-| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Pending M5: frames ~444-1050 are black because the game is streaming `/LOGO15XA.STR` (an MDEC + XA movie, interleaved Form2, read in mode C0h); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660 |
+| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Pending M5: frames ~444-1050 are black because the game is streaming `/LOGO15XA.STR` (an MDEC + XA movie, interleaved Form2, read in mode C0h); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660. **M4: playable on the pad, and a save survives a reboot** (`sotn-save`, `tests/inputs/sotn-save.toml`, cold boot, no states): the prologue won, Alucard through the Entrance (Death scene included) to the first save room; UP at the GTE-drawn crystal saves BASLUS-00067DRAX00 (1 block); `reboot_at = 36600`; file select lists it (A / Entrance / lv 2 / 0:07:59 / 2.8%) and CROSS loads it back into the save room. Seven shots, reviewed and pinned 2026-10-07 |
 | Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | |
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA) |
+
+## Memory cards (M4)
+
+The kernel's card driver is HLE (`fig-core/src/kernel/card.rs`, psx-spx "Memory Card Functions").
+Two behaviours psx-spx leaves open, chosen for SotN and **unverified on hardware**:
+- `firstfile2("bu00:")` with no name lists every file (psx-spx: "if path is omitted after the
+  device, the current directory will be used"). SotN's file select calls it that way.
+- A card read or write whose length is not a multiple of 80h moves only its bytes of the last
+  sector (a write keeps the rest of that sector) and the position advances to the next sector.
+  psx-spx asks for multiples; SotN reads 2B8h asynchronously when listing its saves. To gate on
+  a test program if one covering card I/O turns up.
 
 ## Copy protection
 

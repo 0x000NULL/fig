@@ -13,6 +13,24 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 shot = [{ frame = 1200, name = "title", hash = "f6772eb03ee69529" }]
 
 [[title]]
+name = "sotn-save"
+cue = "Castlevania - Symphony of the Night (USA)/Castlevania - Symphony of the Night (USA).cue"
+boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
+# M4: played on the pad to the first save room, saved at the crystal, powered off, booted with
+# the card and loaded (tests/inputs/sotn-save.toml). Reviewed and pinned 2026-10-07.
+input = "sotn-save.toml"
+reboot_at = 36600
+shot = [
+    { frame = 10950, name = "prologue-hydro-storm", hash = "5f56fcd9f88e0bb0" },
+    { frame = 22000, name = "alucard-gate", hash = "d3fcbcf84da62cd4" },
+    { frame = 30300, name = "death", hash = "34c0319fa531a7c4" },
+    { frame = 35260, name = "save-room-crystal", hash = "23de7512d40966e4" },
+    { frame = 35500, name = "save-coffin", hash = "91fa6ceb413f7b12" },
+    { frame = 38700, name = "file-select-save", hash = "4e435676a784b6cc" },
+    { frame = 39800, name = "loaded-save-room", hash = "b5c363ce5d3fa6e2" },
+]
+
+[[title]]
 name = "crash"
 cue = "Crash Bandicoot (USA)/Crash Bandicoot (USA).cue"
 boot = { path = "SCUS_949.00;1", pc = "8003e018" }
