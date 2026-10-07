@@ -147,6 +147,8 @@ size_t   fb_<x>_disc_id(const FbCore* core, char* out, size_t cap);
   `state_load` and `reset`, on the calling thread; the core is driven from one thread as in v1.0.
   The app should serve them from a file handle, not the network.
 - `reset` keeps the inserted disc (and reboots it).
+- The door is implemented in fig-core (`Psx::swap_disc`, `open_lid`, `close_lid`; COMPAT "Disc
+  swap"), and the desktop frontend's F3 uses it.
 
 Shared-type rule as in v1.1: `FbFile` (`#[repr(C)]`, fields in this order: `name: *const c_char`,
 `size: u64`, `ctx: *mut c_void`, `read: Option<unsafe extern "C" fn(*mut c_void, u64, *mut u8,

@@ -144,6 +144,20 @@ Two behaviours psx-spx leaves open, chosen for SotN and **unverified on hardware
   psx-spx asks for multiples; SotN reads 2B8h asynchronously when listing its saves. To gate on
   a test program if one covering card I/O turns up.
 
+Save states keep the live cards (`Psx::load_state`): a load never rolls a save back, and a card
+that differs from the one the state was made with reads to the game as newly inserted (FLAG
+bit 3). The desktop frontend keeps one card-1 file per game, with "(Disc N)" dropped from the
+name so every disc of a set shares it.
+
+## Disc swap (M4)
+
+`Psx::swap_disc` opens the door (the door-open error with 08h; every stat bit but shell open and
+error clears), holds it open for 60 frames, and closes it on the new disc; stat bit 4 stays set
+until a Nop after the door closes (psx-spx "Status code", "Nop"; test
+`the_door_latches_shell_open_until_a_nop_after_it_closes`). **Not yet tried on a multi-disc
+title:** FF7 and MGS are not past their intros (M5). The 60-frame hold is Fig's choice, not
+hardware's.
+
 ## Copy protection
 
 LibCrypt and similar checks are out of scope; any title that hits one is listed here.

@@ -82,7 +82,10 @@ pub struct Cdrom {
     command_at: u64,
     pending: Vec<Pending>,
     motor: bool,
+    /// Stat bit 4, latched: "is/was open".
     shell_open: bool,
+    /// The door itself.
+    lid_open: bool,
     activity: Activity,
     mode: u8,
     filter_file: u8,
@@ -144,6 +147,7 @@ impl Cdrom {
             pending: Vec::with_capacity(4),
             motor: true,
             shell_open: false,
+            lid_open: false,
             activity: Activity::Idle,
             mode: 0,
             filter_file: 0,
@@ -284,6 +288,32 @@ impl Cdrom {
     fn error(&mut self, code: u8, irq: &mut Irq) {
         let s = self.stat() | 1;
         self.post(ERROR, &[s, code], irq);
+    }
+
+    // ---- the drive door ----------------------------------------------------------------------
+
+    /// Opens the drive door and takes the disc out (psx-spx "Status code"): the error cause
+    /// fires with 08h whatever was running, every stat bit but shell open and error clears, and
+    /// shell open stays set until a Nop after the door has closed.
+    pub fn open_lid(&mut self, irq: &mut Irq) -> Option<Disc> {
+        self.lid_open = true;
+        self.shell_open = true;
+        self.motor = false;
+        self.activity = Activity::Idle;
+        self.pending.clear();
+        self.error(0x08, irq);
+        self.disc.take()
+    }
+
+    /// Closes the door with `disc` inside (or none); the motor spins up when there is one.
+    pub fn close_lid(&mut self, disc: Option<Disc>) {
+        self.lid_open = false;
+        self.motor = disc.is_some();
+        self.disc = disc;
+    }
+
+    pub fn lid_open(&self) -> bool {
+        self.lid_open
     }
 
     // ---- sectors ---------------------------------------------------------------------------
@@ -434,7 +464,8 @@ impl Cdrom {
         match cmd {
             0x01 => {
                 self.post(ACKNOWLEDGE, &[s], irq);
-                self.shell_open = false;
+                // Nop resets the flag only once the door is shut (psx-spx "Nop").
+                self.shell_open = self.lid_open;
             }
             0x02 => {
                 let (Some(m), Some(sec), Some(f)) = (from_bcd(p[0]), from_bcd(p[1]), from_bcd(p[2])) else {
@@ -601,7 +632,7 @@ impl Cdrom {
             }
             0x19 => match p[0] {
                 0x20 if n == 1 => self.post(ACKNOWLEDGE, &VERSION, irq),
-                0x21 if n == 1 => self.post(ACKNOWLEDGE, &[(self.shell_open as u8) << 1], irq),
+                0x21 if n == 1 => self.post(ACKNOWLEDGE, &[(self.lid_open as u8) << 1], irq),
                 _ => self.error(0x10, irq),
             },
             0x1A => {
@@ -858,6 +889,22 @@ mod tests {
         assert_eq!(send(&mut c, &mut irq, &mut now, 0x02, &[0]).1, vec![0x03, 0x20], "wrong parameter count");
         assert_eq!(send(&mut c, &mut irq, &mut now, 0x02, &[0x00, 0x60, 0x00]).1, vec![0x03, 0x10], "bad BCD second");
         assert_eq!(send(&mut c, &mut irq, &mut now, 0x58 + 0x10, &[]).1, vec![0x03, 0x40], "invalid command");
+    }
+
+    #[test]
+    fn the_door_latches_shell_open_until_a_nop_after_it_closes() {
+        let (mut c, mut irq) = cd();
+        let mut now = 0;
+        let disc = c.open_lid(&mut irq).expect("the disc comes out");
+        assert_eq!(wait(&mut c, &mut irq, &mut now), (ERROR, vec![0x11, 0x08]), "door-open error, stat cleared");
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x01, &[]), (ACKNOWLEDGE, vec![0x10]));
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x01, &[]), (ACKNOWLEDGE, vec![0x10]), "still open");
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x1A, &[]), (ERROR, vec![0x11, 0x80]), "GetID, door open");
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x19, &[0x21]), (ACKNOWLEDGE, vec![0x02]), "door switch");
+        c.close_lid(Some(disc));
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x19, &[0x21]), (ACKNOWLEDGE, vec![0x00]));
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x01, &[]), (ACKNOWLEDGE, vec![0x12]), "was open");
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x01, &[]), (ACKNOWLEDGE, vec![0x02]), "reset by the Nop");
     }
 
     #[test]

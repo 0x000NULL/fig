@@ -40,7 +40,15 @@ pub struct Psx {
     pub boot: Option<BootInfo>,
     /// Frames run since power-on.
     pub frame: u64,
+    /// A disc swap in progress: the frames the door stays open, and the disc going in (host
+    /// media, not saved in a state).
+    #[cfg_attr(feature = "savestate", serde(skip))]
+    swap: Option<(u32, Disc)>,
 }
+
+/// Frames [`Psx::swap_disc`] holds the door open: games such as Final Fantasy VII wait to see it
+/// open before they look for the next disc.
+pub const SWAP_OPEN_FRAMES: u32 = 60;
 
 #[cfg(feature = "savestate")]
 impl Psx {
@@ -57,6 +65,7 @@ impl Psx {
         let mut new: Psx = bincode::deserialize(data).map_err(|e| e.to_string())?;
         new.sys.cdrom.disc = self.sys.cdrom.disc.take();
         new.boot = self.boot.take();
+        new.swap = self.swap.take();
         for (then, now) in new.sys.sio0.cards.iter_mut().zip(&mut self.sys.sio0.cards) {
             if then.inserted != now.inserted || then.data != now.data {
                 now.mark_new();
@@ -76,7 +85,7 @@ impl Default for Psx {
 
 impl Psx {
     pub fn new() -> Psx {
-        Psx { cpu: Cpu::default(), sys: System::new(), boot: None, frame: 0 }
+        Psx { cpu: Cpu::default(), sys: System::new(), boot: None, frame: 0, swap: None }
     }
 
     /// Direct-boots a bare PS-X EXE (no disc).
@@ -105,6 +114,35 @@ impl Psx {
             self.cpu.step(&mut self.sys);
         }
         self.frame += 1;
+        if let Some((left, _)) = &mut self.swap {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                let (_, disc) = self.swap.take().unwrap();
+                self.sys.cdrom.close_lid(Some(disc));
+            }
+        }
+    }
+
+    /// Changes discs the way a player does: opens the door (the running disc comes out), holds
+    /// it open for [`SWAP_OPEN_FRAMES`] frames, then closes it on `disc`. The game sees the
+    /// door-open error and the shell-open status bit, as on hardware.
+    pub fn swap_disc(&mut self, disc: Disc) {
+        if !self.sys.cdrom.lid_open() {
+            self.sys.cdrom.open_lid(&mut self.sys.irq);
+        }
+        self.swap = Some((SWAP_OPEN_FRAMES, disc));
+    }
+
+    /// Opens the drive door and returns the disc that was in it (a frontend's "open lid").
+    pub fn open_lid(&mut self) -> Option<Disc> {
+        self.swap = None;
+        self.sys.cdrom.open_lid(&mut self.sys.irq)
+    }
+
+    /// Closes the drive door with `disc` inside, or empty.
+    pub fn close_lid(&mut self, disc: Option<Disc>) {
+        self.swap = None;
+        self.sys.cdrom.close_lid(disc);
     }
 
     /// CPU cycles since power-on.
