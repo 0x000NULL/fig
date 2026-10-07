@@ -125,17 +125,28 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 its data arrives, a colour macroblock whole after Y4), with DREQ-gated SyncMode 1 on DMA0/DMA1.
 The decode is not bit-exact: psx-spx says the hardware IDCT "results aren't perfect" next to
 its own formula, and gives the YUV fixed point as "unknown". The rules found are in CLEAN-ROOM.
-Measured against the hardware results (**gate rule pending**):
+The gate (`fig-test/tests/mdec.rs`, ruled 2026-10-07) is the first
+non-exact one, so it ratchets: its floors are `fig_core::mdec::gate`, raised whenever the
+decode improves and never lowered without a ruling, and each test prints its measurements.
 
-| Program | Result |
-|---|---|
-| ps1-tests mdec/4bit | the 32 decoded bytes exact; VRAM exact (0 pixels). The other log lines come from an older build (it prints `blockSize=0x8`; the build-158 EXE and source use 20h, so its 8-word read is 0 blocks, i.e. 10000h, and times out, on hardware too) |
-| ps1-tests mdec/8bit | 54 of 64 bytes exact, the rest ±1; VRAM: 2 pixels differ, by one 5-bit step |
-| ps1-tests mdec/frame 15-bit (DMA) | 9,252 of 76,800 pixels differ, every one by ±1 step in a channel (88% exact) |
-| ps1-tests mdec/frame 24-bit (DMA) | 69% of the bytes exact, 95% within ±1, 99.9% within ±3, the worst 7 (the dump keeps 15 bits a VRAM word, so a high byte's bit 7 is not compared, and a small step across it shows as ±125-127) |
-| ps1-tests mdec/frame, PIO builds | as the DMA builds except the last 16-pixel stripe, which is never written: the source spins on "out FIFO empty" after every word, the last one included, and step-by-step-log shows hardware's FIFO is empty there too (`8604FFFFh`). The shared dump is the DMA build's |
-| ps1-tests mdec/step-by-step-log | timing (the FIFO depths and when a block comes out), M7 |
-| ps1-tests mdec/movie | runs (no reference) |
+| Program | Gate | Measured at the ruling |
+|---|---|---|
+| ps1-tests mdec/4bit | the decoded bytes and VRAM exact | 32/32 bytes, 0 pixels. The other psx.log lines are from an older build (it prints `blockSize=0x8`; the build-158 EXE and source use 20h, so its 8-word read is 0 blocks, i.e. 10000h, and times out, on hardware too): not compared |
+| ps1-tests mdec/8bit | every byte within 1, at least `BIT8_EXACT_BYTES` exact; at most `BIT8_VRAM_DIFFERING` VRAM pixels differ, each by one 5-bit step | 54/64 exact; 2 pixels |
+| ps1-tests mdec/frame 15-bit, DMA build | every pixel within one step in each channel; exact share at least `FRAME15_DMA_EXACT_BP` | 67,548 / 76,800 pixels exact (87.95%) |
+| ps1-tests mdec/frame 15-bit, PIO build | the same over x < 304; floor `FRAME15_PIO_EXACT_BP` | 64,104 / 72,960 (87.86%). The last 16-pixel stripe is never written: the source waits for "out FIFO not empty" after every word, the last one included, and step-by-step-log shows hardware's FIFO empty there too (status `8604FFFFh`). The shared dump is the DMA build's |
+| ps1-tests mdec/frame 24-bit, DMA build | bytes exact, within 1 and within 3 at least `FRAME24_EXACT_BP`, `_WITHIN1_BP`, `_WITHIN3_BP`; worst at most `FRAME24_WORST` | 68.96%, 95.06%, 99.99%; worst 7 |
+| ps1-tests mdec/frame 24-bit, PIO build | not comparable | its reader logs "Swizzling for colorDepth 24 not implemented" and copies the 8x8 block order as is, so on hardware too its picture is not the dump's |
+| ps1-tests mdec/step-by-step-log | M7 (timing) | the status register at every step depends on the FIFO depths and when each block comes out |
+| ps1-tests mdec/movie | runs | no reference |
+
+**The 24-bit fold.** 24-bit pixels are bytes packed into VRAM words, and the dump keeps 15 bits of
+each word, so a high byte's bit 7 (the word's bit 15) is unknown. Each word is compared as two
+bytes: the low byte's difference as is, and the high byte's 7 bits with the difference taken
+modulo 128 into -64..63, so a small step across 7Fh/80h counts as that step and not as ±127.
+
+(The rule's 88% and 69% floors were roundings of 87.95% and 68.96%; the constants hold the
+measured values in basis points, pending confirmation.)
 
 ## Titles
 

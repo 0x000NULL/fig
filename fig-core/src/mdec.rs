@@ -9,6 +9,28 @@
 
 use std::collections::VecDeque;
 
+/// The MDEC gate's floors (fig-test/tests/mdec.rs), the first non-exact gate (ruled
+/// 2026-10-07): the decode is measured against the hardware results and must not
+/// fall below these. **Raise them whenever the decode improves; never lower them without a
+/// documented reason.**
+pub mod gate {
+    /// mdec/8bit: decoded bytes (of 64) equal to the hardware's; every other byte within 1.
+    pub const BIT8_EXACT_BYTES: usize = 54;
+    /// mdec/8bit: VRAM pixels allowed to differ (each by one 5-bit step at most).
+    pub const BIT8_VRAM_DIFFERING: usize = 2;
+    /// mdec/frame 15-bit: pixels exact, in basis points (1/100 %), the DMA build over the
+    /// whole 320x240 and the PIO build over x < 304; every other pixel within one step in each
+    /// channel.
+    pub const FRAME15_DMA_EXACT_BP: u32 = 8795;
+    pub const FRAME15_PIO_EXACT_BP: u32 = 8786;
+    /// mdec/frame 24-bit: shares of bytes in basis points (exact; within 1; within 3) and the
+    /// worst byte difference.
+    pub const FRAME24_EXACT_BP: u32 = 6896;
+    pub const FRAME24_WITHIN1_BP: u32 = 9506;
+    pub const FRAME24_WITHIN3_BP: u32 = 9999;
+    pub const FRAME24_WORST: i32 = 7;
+}
+
 /// psx-spx "zigzag": the zig-zag index of each raster position.
 const ZIGZAG: [u8; 64] = [
     0, 1, 5, 6, 14, 15, 27, 28, //
