@@ -9,6 +9,8 @@
 name = "sotn"
 cue = "Castlevania - Symphony of the Night (USA)/Castlevania - Symphony of the Night (USA).cue"
 boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
+# The title screen with no input (M3, reviewed 2026-10-07).
+shot = [{ frame = 1200, name = "title", hash = "f6772eb03ee69529" }]
 
 [[title]]
 name = "crash"

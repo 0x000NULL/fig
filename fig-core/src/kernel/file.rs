@@ -31,6 +31,10 @@ fn split(name: &[u8]) -> Option<(String, String)> {
 /// B(32h) open(filename, accessmode): a handle (2..15) or -1.
 pub fn open(sys: &mut System, name_at: u32, _mode: u32) -> u32 {
     let name = rd_str(sys, name_at, 128);
+    if sys.kernel.trace {
+        let line = format!("[fig] open {} @{}\n", String::from_utf8_lossy(&name), sys.now);
+        sys.tty.push_str(&line);
+    }
     let Some((dev, path)) = split(&name) else { return u32::MAX };
     if !dev.starts_with("cdrom") {
         note(sys, &format!("open({}) on a device Fig does not have yet", String::from_utf8_lossy(&name)));

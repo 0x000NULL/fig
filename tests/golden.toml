@@ -4,7 +4,7 @@
 # target/golden/); the reviewed PNGs are in docs/screenshots/golden/. `path` is relative to
 # FIG_TESTS_DIR, or to the repository with `in_repo = true` (Fig's own EXEs in tests/roms/bin).
 #
-# Reviewed: hello (M2, 2026-10-07).
+# Reviewed: hello (M2, 2026-10-07); the ps1-tests GPU display frames (M3, 2026-10-07).
 
 # Fig's own hello (tests/roms/hello): a GP0(02h) fill and a LoadImage of the text, no primitives.
 [[program]]
@@ -14,4 +14,105 @@ in_repo = true
 frames = 60
 shot = [
     { frame = 60, name = "screen", hash = "b915bf6f035c6221" },
+]
+
+# ps1-tests GPU programs' display frames (M3, reviewed 2026-10-07). Their VRAM is gated exactly
+# against the hardware dumps in fig-test/tests/gpu.rs; these pin the displayed picture.
+[[program]]
+name = "gpu-triangle"
+path = "ps1-tests/gpu/triangle/triangle.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "c7ab5cd27ad9972a" },
+]
+
+[[program]]
+name = "gpu-quad"
+path = "ps1-tests/gpu/quad/quad.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "1b6a24e6323045dc" },
+]
+
+[[program]]
+name = "gpu-rectangles"
+path = "ps1-tests/gpu/rectangles/rectangles.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "f235ee42d3018d99" },
+]
+
+# lines: the hash depends on the colour of one polyline segment the program never sets
+# (setRGB3 missing), i.e. on Fig's stack contents. A kernel change may re-pin it, but only
+# after a re-review contact sheet, never silently.
+[[program]]
+name = "gpu-lines"
+path = "ps1-tests/gpu/lines/lines.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "72a661f5e10aa26d" },
+]
+
+[[program]]
+name = "gpu-transparency"
+path = "ps1-tests/gpu/transparency/transparency.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "7a559405d31d283b" },
+]
+
+[[program]]
+name = "gpu-clipping"
+path = "ps1-tests/gpu/clipping/clipping.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "e7dcaaf49d7057bb" },
+]
+
+[[program]]
+name = "gpu-texture-flip"
+path = "ps1-tests/gpu/texture-flip/texture-flip.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "af7afcdca5294fbf" },
+]
+
+[[program]]
+name = "gpu-texture-overflow"
+path = "ps1-tests/gpu/texture-overflow/texture-overflow.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "44cb5825920cef96" },
+]
+
+[[program]]
+name = "gpu-uv-interpolation"
+path = "ps1-tests/gpu/uv-interpolation/uv-interpolation.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "488ea45d044ac812" },
+]
+
+[[program]]
+name = "gpu-clut-cache"
+path = "ps1-tests/gpu/clut-cache/clut-cache.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "8defc945b4df0546" },
+]
+
+[[program]]
+name = "gpu-vram-to-vram-overlap"
+path = "ps1-tests/gpu/vram-to-vram-overlap/vram-to-vram-overlap.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "c207fa0779a97264" },
+]
+
+[[program]]
+name = "gpu-mask-bit"
+path = "ps1-tests/gpu/mask-bit/mask-bit.exe"
+frames = 120
+shot = [
+    { frame = 120, name = "screen", hash = "6bdfc13778044b00" },
 ]

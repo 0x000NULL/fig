@@ -104,7 +104,7 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 
 | Title | Boot file | Entry | Stack (SYSTEM.CNF) | Notes |
 |---|---|---|---|---|
-| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash |
+| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Pending M5: frames ~444-1050 are black because the game is streaming `/LOGO15XA.STR` (an MDEC + XA movie, interleaved Form2, read in mode C0h); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660 |
 | Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | |
