@@ -124,6 +124,12 @@ impl Card {
         self.flag & 0x08 != 0
     }
 
+    /// Reads to the game as a newly inserted card (FLAG bit 3), with no command in progress.
+    pub fn mark_new(&mut self) {
+        self.flag |= 0x08;
+        self.cmd = 0;
+    }
+
     /// One 128-byte sector, as the card's write command stores it (the kernel's card driver).
     pub fn write_sector(&mut self, sector: usize, src: &[u8]) {
         if sector < 0x400 {

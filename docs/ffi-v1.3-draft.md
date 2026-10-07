@@ -24,7 +24,7 @@ same shapes; only Fig exports them for now.
 | input mask | ports 0 and 1, bits 0-11 as v1.0 by **position** (A = Circle east, B = Cross south, X = Triangle north, Y = Square west, L = L1, R = R1), plus bits 12-16 (below) |
 | `audio_read` | 48 kHz stereo, resampled from the SPU's 44.1 kHz (M6). Until then, silence of the exact length: 48000 frames per emulated second |
 | `sram_*` | memory card 1 (see "Memory cards") |
-| `state_*` | Fig's own versioned format: `FIG`, version, the disc's identity, then the machine (about 3 MB). **No disc and no memory card contents** (see "States"). Another game's, another disc's, another version's or garbage is `FB_ERR_STATE` and changes nothing |
+| `state_*` | Fig's own versioned format: `FIG`, version, the disc's identity, then the machine (about 3.3 MB, the two cards included only for comparison). **No disc and no memory card contents** (see "States"). Another game's, another disc's, another version's or garbage is `FB_ERR_STATE` and changes nothing |
 
 PAL discs: `FbInfo` takes the disc's region at `create_disc` (the licence string in sector 4):
 PAL is `fps_num 1411200, fps_den 28103` (314 lines of 2148 cycles, about 50.215 Hz). Fig has only
@@ -168,7 +168,7 @@ size_t   fb_<x>_card_read(const FbCore* core, uint32_t slot, uint8_t* out, size_
 FbStatus fb_<x>_card_write(FbCore* core, uint32_t slot, const uint8_t* data, size_t len);
 bool     fb_<x>_card_dirty(const FbCore* core, uint32_t slot);
 
-// v1.3. Plugs a card in or pulls it out. Defaults: slot 0 inserted (blank until written), slot
+// v1.3. Plugs a card in or pulls it out. Defaults: slot 0 inserted (formatted, no files), slot
 // 1 empty. Inserting reads to the game as a new card (FLAG bit 3), as on hardware. A host input:
 // reset and state_load keep it.
 void     fb_<x>_card_insert(FbCore* core, uint32_t slot, bool inserted);
@@ -193,11 +193,14 @@ roll a card back and lose a save made since:
   the disc's identity (`disc_id` plus a hash of the PVD sector); loading it with a different disc
   inserted is `FB_ERR_STATE` and changes nothing. A multi-disc app stores which disc a resume
   state was made on and inserts that one (`set_disc`) before loading.
-- The state records a hash of each card it was made with. If a live card differs on load, the
-  core marks that card as newly inserted (FLAG bit 3), exactly as if it had been swapped, so a
+- The state records each card as it was made with, to compare and never to restore. If a live
+  card differs on load (contents or insertion), the core marks that card as newly inserted (FLAG bit 3), exactly as if it had been swapped, so a
   game re-reads the directory instead of trusting a stale cache. The app's rewind ring loads
   states every few frames; cards are written rarely enough that this costs nothing.
 - Pad kinds, axes, buttons and card insertion are host inputs (v1.2 rule (d)) and survive a load.
+- Implemented in fig-core already (`Psx::load_state`, test `a_state_load_keeps_the_cards`), so the
+  desktop frontend's slots and rewind follow the same rule; the disc-identity check comes with
+  fig-ffi.
 
 ## Tests fig-ffi adds (to the v1.0 and v1.1 list)
 

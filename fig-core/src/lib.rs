@@ -50,11 +50,19 @@ impl Psx {
         bincode::serialize(self).expect("a Psx always serializes")
     }
 
-    /// Restores a [`Psx::save_state`] state, keeping the inserted disc and the boot record.
+    /// Restores a [`Psx::save_state`] state, keeping the inserted disc, the boot record and the
+    /// memory cards (removable media: a load never rolls a save back). A card that differs from
+    /// the one the state was made with reads to the game as newly inserted, as if swapped.
     pub fn load_state(&mut self, data: &[u8]) -> Result<(), String> {
         let mut new: Psx = bincode::deserialize(data).map_err(|e| e.to_string())?;
         new.sys.cdrom.disc = self.sys.cdrom.disc.take();
         new.boot = self.boot.take();
+        for (then, now) in new.sys.sio0.cards.iter_mut().zip(&mut self.sys.sio0.cards) {
+            if then.inserted != now.inserted || then.data != now.data {
+                now.mark_new();
+            }
+            std::mem::swap(then, now);
+        }
         *self = new;
         Ok(())
     }
@@ -125,5 +133,27 @@ impl Psx {
     /// kernel notes (lines starting with `[fig]`).
     pub fn tty(&self) -> &str {
         &self.sys.tty
+    }
+}
+
+#[cfg(all(test, feature = "savestate"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_load_keeps_the_cards() {
+        let mut psx = Psx::new();
+        let state = psx.save_state();
+        psx.sys.sio0.cards[0].write_sector(5, &[0xAB; 128]);
+        psx.sys.sio0.cards[1].inserted = true;
+        psx.load_state(&state).unwrap();
+        let [a, b] = &psx.sys.sio0.cards;
+        assert_eq!(&a.data[5 * 128..6 * 128], &[0xAB; 128], "the save made after the state survives");
+        assert!(a.dirty && a.changed(), "a changed card reads as newly inserted");
+        assert!(b.inserted && b.changed());
+        psx.sys.sio0.cards[0].write_sector(6, &[0xCD; 128]);
+        let state = psx.save_state();
+        psx.load_state(&state).unwrap();
+        assert!(!psx.sys.sio0.cards[0].changed(), "an unchanged card is left as it was");
     }
 }
