@@ -344,7 +344,7 @@ pub fn write_test_disc(out: &Path, exe: &[u8]) -> anyhow::Result<Vec<PathBuf>> {
         audio.extend_from_slice(&v.to_le_bytes());
         audio.extend_from_slice(&v.to_le_bytes());
     }
-    let (b1, b2) = (format!("{TEST_DISC} (Track 1).bin"), format!("{TEST_DISC} (Track 2).bin"));
+    let (b1, b2) = (format!("{TEST_DISC}.track1.bin"), format!("{TEST_DISC}.track2.bin"));
     let cue = format!(
         "FILE \"{b1}\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\nFILE \"{b2}\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 01 00:00:00\r\n"
     );

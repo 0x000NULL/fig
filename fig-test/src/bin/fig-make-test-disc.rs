@@ -4,11 +4,12 @@
 //! `tests/roms/bin/hello.exe`.
 //!
 //! - `fig-test-disc.cue`
-//! - `fig-test-disc (Track 1).bin`: MODE2/2352, an ISO9660 volume with SYSTEM.CNF and HELLO.EXE
-//! - `fig-test-disc (Track 2).bin`: AUDIO, 5 seconds of a quiet 441 Hz triangle tone (so the cue has a
+//! - `fig-test-disc.track1.bin`: MODE2/2352, an ISO9660 volume with SYSTEM.CNF and HELLO.EXE
+//! - `fig-test-disc.track2.bin`: AUDIO, 5 seconds of a quiet 441 Hz triangle tone (so the cue has a
 //!   second FILE, as multi-bin dumps do)
 //! - `fig-test-disc.NOTICE.txt`: what it contains and the licences
 //!
+//! No spaces in the names: GitHub rewrites them in release assets, which would break the cue.
 //! The output is deterministic: the same inputs give the same bytes (the release workflow
 //! publishes it beside a .sha256).
 

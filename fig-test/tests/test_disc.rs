@@ -6,9 +6,9 @@ use std::path::Path;
 
 /// The files and their sha1s.
 const PINNED: [(&str, &str); 4] = [
-    ("fig-test-disc.cue", "542e74085c4ebaeeb04af74f120371f939bf0eb2"),
-    ("fig-test-disc (Track 1).bin", "700ea111934f2888b72f75301081304c38fec074"),
-    ("fig-test-disc (Track 2).bin", "cfff4154dbda13897a2f234496ca9bb7707659c0"),
+    ("fig-test-disc.cue", "f397aa4040a8da9f6c21f0e6b1fc7c18cd07a8f6"),
+    ("fig-test-disc.track1.bin", "700ea111934f2888b72f75301081304c38fec074"),
+    ("fig-test-disc.track2.bin", "cfff4154dbda13897a2f234496ca9bb7707659c0"),
     ("fig-test-disc.NOTICE.txt", "f6bd2d41f660339780f6850731e154b3b836c287"),
 ];
 
