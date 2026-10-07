@@ -1,6 +1,8 @@
 //! Commercial-title checkpoints (tests/compat.toml) from FIG_ROMS: each disc's files must match
-//! FIG_ROMS/MANIFEST (sha1), then the disc direct-boots to its pinned boot file and entry PC.
-//! Skipped when FIG_ROMS is unset. `FIG_COMPAT_ONLY=name` runs one title.
+//! FIG_ROMS/MANIFEST (sha1), then the disc direct-boots to its pinned boot file and entry PC,
+//! then runs with its input script and each shot's frame hash must match. Skipped when FIG_ROMS
+//! is unset. `FIG_COMPAT_ONLY=name` runs one title; `FIG_COMPAT_RECORD=1` writes each shot to
+//! target/compat/<title>-<name>.png and prints its hash (PNGs are game art: never committed).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,6 +17,16 @@ struct Title {
     name: String,
     cue: String,
     boot: Boot,
+    input: Option<String>,
+    #[serde(default)]
+    shot: Vec<Shot>,
+}
+
+#[derive(serde::Deserialize)]
+struct Shot {
+    frame: u32,
+    name: String,
+    hash: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -61,10 +73,37 @@ fn compat_titles() {
         for (file, want) in files {
             assert_eq!(&sha1_file(&dir.join(file)), want, "{}: {file} sha1", t.name);
         }
-        let psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
+        let mut psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
         let b = psx.boot.as_ref().unwrap();
         assert_eq!(b.path.as_deref(), Some(t.boot.path.as_str()), "{}: boot file", t.name);
         assert_eq!(format!("{:08x}", psx.cpu.pc), t.boot.pc, "{}: entry PC", t.name);
+        if let Some(last) = t.shot.iter().map(|s| s.frame).max() {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            let script = match &t.input {
+                Some(i) => fig_test::InputScript::load(&root.join("tests/inputs").join(i)).unwrap(),
+                None => fig_test::InputScript::default(),
+            };
+            let record = std::env::var("FIG_COMPAT_RECORD").as_deref() == Ok("1");
+            let out = root.join("target/compat");
+            if record {
+                std::fs::create_dir_all(&out).unwrap();
+            }
+            let mut bad = Vec::new();
+            fig_test::run_with_input(&mut psx, &script, last, |f, p| {
+                for s in t.shot.iter().filter(|s| s.frame == f) {
+                    let got = format!("{:016x}", fig_test::frame_hash(p));
+                    if record {
+                        fig_test::write_png(p, &out.join(format!("{}-{}.png", t.name, s.name))).unwrap();
+                        println!("{} {} frame {f}: {got}", t.name, s.name);
+                    }
+                    if got != s.hash {
+                        bad.push(format!("{} (frame {f}): {got}, want {}", s.name, s.hash));
+                    }
+                }
+            })
+            .unwrap();
+            assert!(bad.is_empty(), "{}: shots differ: {}", t.name, bad.join(", "));
+        }
         eprintln!("{}: ok", t.name);
     }
 }
