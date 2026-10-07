@@ -171,7 +171,13 @@ card IRQ patch decodes, naming a second decoy (`EARLY_CARD_DECOY`, 1500h). Patch
 never run. Final Fantasy VII runs psx-spx's "elo2" early_card_irq_patch at 80048B44h when the
 title comes up; before the decoy it stored through a garbage address (DBE at 80048B94h). Other
 patches (the B(57h) card delay, pad and lightgun handlers) are not handled yet: a title that
-uses one gets an entry here.
+uses one gets an entry here. What the decoy reproduces, from psx-spx's patch listings: the C(06h)
+entry pointing at RAM; the six-word handler body at +28h that Metal Gear Solid's cop0r13 variant
+compares before copying (`AF410004 AF420008 AF43000C AF5F007C 40037000 00000000`); room for
+the copies at +28h, +70h (uninstall) and +80h (lightgun); and at +70h/+74h a `lui`/`addiu` pair
+whose low halves, added unsigned, give the early card IRQ handler, with room at its +28h. Metal
+Gear Solid (its early_card_irq_patch at 8009AA5Ch, psx-spx) is to confirm it rides the same decoy
+when it gets its checkpoint (M7).
 
 ## Memory cards (M4)
 

@@ -40,16 +40,45 @@ shot = [
 name = "crash"
 cue = "Crash Bandicoot (USA)/Crash Bandicoot (USA).cue"
 boot = { path = "SCUS_949.00;1", pc = "8003e018" }
+# M5: played on the pad into N. Sanity Beach (tests/inputs/crash-play.toml). Reviewed and pinned
+# 2026-10-07.
+input = "crash-play.toml"
+shot = [
+    { frame = 2900, name = "drop-in", hash = "dc2f546ac7d03f89" },
+    { frame = 3160, name = "crate-jump", hash = "4d7bd27edd0eef95" },
+    { frame = 3260, name = "spin", hash = "418058333d7399cb" },
+    { frame = 3400, name = "jungle-path", hash = "b7522cb1f23ceaee" },
+]
 
 [[title]]
 name = "spyro"
 cue = "Spyro the Dragon (USA)/Spyro the Dragon (USA).cue"
 boot = { path = "SCUS_942.28;1", pc = "8005b8e0" }
+# M5: a new game, through the intro, freeing Nestor in Artisans (tests/inputs/spyro-play.toml).
+# Reviewed and pinned 2026-10-07.
+input = "spyro-play.toml"
+shot = [
+    { frame = 5400, name = "artisans", hash = "6fb10090a81b415c" },
+    { frame = 5800, name = "statue", hash = "b4161227cf439fc3" },
+    { frame = 6030, name = "rescued-nestor", hash = "bfe7c6ea5d66efb5" },
+    { frame = 6300, name = "nestor", hash = "34a7acd5fcdaae24" },
+]
 
 [[title]]
 name = "ff7-disc1"
 cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue"
 boot = { path = "SCUS_941.63;1", pc = "800110c0" }
+# M5: the title, NEW GAME, and the opening FMV to the title card over Midgar
+# (tests/inputs/ff7-opening.toml). Reviewed and pinned 2026-10-07.
+input = "ff7-opening.toml"
+shot = [
+    { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
+    { frame = 5200, name = "aerith", hash = "7d6aa44faf2abd76" },
+    { frame = 6000, name = "basket", hash = "8cc62dd787e26da6" },
+    { frame = 6600, name = "loveless-street", hash = "9273eeda9c12721d" },
+    { frame = 7200, name = "reactor", hash = "bb7461853428217c" },
+    { frame = 7800, name = "title-card", hash = "6ccf9fde35fe0ca4" },
+]
 
 [[title]]
 name = "ff7-disc2"
