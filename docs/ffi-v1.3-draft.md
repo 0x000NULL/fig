@@ -224,6 +224,9 @@ with the contact sheet when implemented.
 1. **Callbacks or paths for discs.** Callbacks cost one indirect call per 2352-byte sector (about
    150 a second at 2x speed) and need no file-system access from the core. If both apps prefer
    paths (`const char* const* paths`), the core can take paths too; it should not take both.
+   Android may prefer raw file descriptors from SAF (`ParcelFileDescriptor.detachFd`) that the
+   core preads itself, avoiding a JNI upcall per sector: an `FbFile` variant with an `fd` in
+   place of `ctx`/`read` (the core owns and closes it) is ready to offer if so.
 2. **States without cards** (section 6) departs from Pear's rule (c) on purpose. Agree or say why
    not.
 3. **Default pads:** DualShock in digital mode on port 0 (games that need analog prompt for it,
