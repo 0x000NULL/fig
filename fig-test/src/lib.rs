@@ -317,6 +317,60 @@ pub fn run_with_input_from(
     Ok(())
 }
 
+/// The test disc's base name (`fig-make-test-disc`; docs/ffi-v1.3.md "The test disc").
+pub const TEST_DISC: &str = "fig-test-disc";
+
+/// Writes the test disc for the app CIs into `out` (a cue, two bins and a NOTICE) from `exe`,
+/// Fig's own `tests/roms/bin/hello.exe`. Deterministic.
+pub fn write_test_disc(out: &Path, exe: &[u8]) -> anyhow::Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(out)?;
+    let cnf = b"BOOT = cdrom:\\HELLO.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFF00\r\n".to_vec();
+    let mut disc = fig_core::disc::testdisc::build(&[("SYSTEM.CNF;1", cnf), ("HELLO.EXE;1", exe.to_vec())]);
+    let t = disc.tracks[0].clone();
+    let mut data = Vec::with_capacity(((t.end - t.stored_start) as usize) * fig_core::disc::SECTOR);
+    let mut raw = [0u8; fig_core::disc::SECTOR];
+    for lba in t.stored_start..t.end {
+        disc.read_raw(lba, &mut raw).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        data.extend_from_slice(&raw);
+    }
+    // 5 s of 44.1 kHz stereo 16-bit: a 441 Hz triangle (100 samples a period) peaking at 2048
+    // (-24 dBFS), the same on both channels. Integer maths, so every platform writes the same.
+    let frames = 44_100 * 5;
+    let mut audio = Vec::with_capacity(frames * 4);
+    for n in 0..frames {
+        let p = (n % 100) as i32;
+        let t = if p < 50 { p } else { 100 - p };
+        let v = (t * 4096 / 50 - 2048) as i16;
+        audio.extend_from_slice(&v.to_le_bytes());
+        audio.extend_from_slice(&v.to_le_bytes());
+    }
+    let (b1, b2) = (format!("{TEST_DISC} (Track 1).bin"), format!("{TEST_DISC} (Track 2).bin"));
+    let cue = format!(
+        "FILE \"{b1}\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\nFILE \"{b2}\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 01 00:00:00\r\n"
+    );
+    let notice = format!(
+        "{TEST_DISC}: a test disc for Fig (a PlayStation emulator) and the Fruit Basket apps' CI.\r\n\
+         \r\n\
+         {TEST_DISC}.cue and its two bins: track 1 (MODE2/2352) is an ISO9660 volume holding\r\n\
+         SYSTEM.CNF and HELLO.EXE; track 2 (audio) is 5 seconds of a 441 Hz tone. Built by\r\n\
+         fig-test's fig-make-test-disc from Fig's tests/roms/bin/hello.exe.\r\n\
+         \r\n\
+         HELLO.EXE is Fig's own test program (tests/roms/hello), MIT licensed (LICENSE.txt). It\r\n\
+         links libpsn00b from PSn00bSDK v0.24 unmodified; libpsn00b is under the Mozilla Public\r\n\
+         License 2.0, and its source is at https://github.com/Lameguy64/PSn00bSDK (tag v0.24).\r\n\
+         The disc contains no Sony software or data.\r\n"
+    );
+    let mut paths = Vec::new();
+    for (name, bytes) in
+        [(format!("{TEST_DISC}.cue"), cue.into_bytes()), (b1, data), (b2, audio), (format!("{TEST_DISC}.NOTICE.txt"), notice.into_bytes())]
+    {
+        let p = out.join(name);
+        std::fs::write(&p, &bytes)?;
+        paths.push(p);
+    }
+    Ok(paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
