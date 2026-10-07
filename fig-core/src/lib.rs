@@ -125,12 +125,18 @@ impl Psx {
 
     /// Changes discs the way a player does: opens the door (the running disc comes out), holds
     /// it open for [`SWAP_OPEN_FRAMES`] frames, then closes it on `disc`. The game sees the
-    /// door-open error and the shell-open status bit, as on hardware.
+    /// door-open error and the shell-open status bit, as on hardware. During a hold, `disc`
+    /// replaces the one waiting and the hold runs on; with the door already open (an
+    /// [`Psx::open_lid`]), it closes at once.
     pub fn swap_disc(&mut self, disc: Disc) {
-        if !self.sys.cdrom.lid_open() {
+        if let Some((_, waiting)) = &mut self.swap {
+            *waiting = disc;
+        } else if self.sys.cdrom.lid_open() {
+            self.sys.cdrom.close_lid(Some(disc));
+        } else {
             self.sys.cdrom.open_lid(&mut self.sys.irq);
+            self.swap = Some((SWAP_OPEN_FRAMES, disc));
         }
-        self.swap = Some((SWAP_OPEN_FRAMES, disc));
     }
 
     /// Opens the drive door and returns the disc that was in it (a frontend's "open lid").

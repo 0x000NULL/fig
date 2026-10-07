@@ -3,7 +3,12 @@
 Fig's proposed additions to CORE-ABI, written 2026-10-07 at M4 to be agreed with
 fruit-basket-ios (which owns `docs/CORE-ABI.md`) and fruit-basket-android. The baseline is v1.2
 as frozen in Pear's `docs/ffi-v1.2.md`. **Nothing here is binding until it
-is agreed**; then this file is renamed `docs/ffi-v1.3.md` and the "Open points" go away.
+is agreed**; then this file is renamed `docs/ffi-v1.3.md`.
+
+**Review state.** IOS reviewed it against fruit-basket-ios main e249cdf (2026-10-07). It agreed
+all five open points (now "Agreed points" at the end). Its header fix (the 4:3 flag is a
+constant, not an enum variant) and wording items A-F are folded in below. Android's review is
+still to come.
 
 v1.3 is additive in the v1.1 sense: no v1.0, v1.1 or v1.2 signature, layout or meaning changes,
 and the shipped cores stay where they are (`abi_minor` 0, 1 or 2). Fig implements all of v1.0
@@ -16,19 +21,21 @@ same shapes; only Fig exports them for now.
 
 | Call | Fig |
 |---|---|
-| `fb_fig_create(rom, len, bios, bios_len, out)` | A **PS-X EXE** in memory (homebrew, test programs, the ABI golden), direct-booted. `bios` is ignored (HLE kernel only, never a BIOS); pass NULL/0. Anything that is not a PS-X EXE is `FB_ERR_ROM`. Discs use `create_disc` (below): a 700 MB image is never handed over in memory |
-| `FbInfo` | `width 320, height 240` (the base picture, see `FbDisplay`); NTSC `fps_num 645120, fps_den 10783` (the CPU clock 33868800 Hz over 263 lines of 2152.5 cycles, reduced; about 59.8275 Hz); `sample_rate 48000`; `ports 2` |
-| `FbDisplay` (v1.1) | base 320 x 240, max 640 x 512, `tv_par` 1/1, flags `FB_DISPLAY_VARIABLE_SIZE \| FB_DISPLAY_ASPECT_4_3` (new bit, below) |
+| `fb_fig_create(rom, len, bios, bios_len, out)` | A **PS-X EXE** in memory (homebrew, test programs, the ABI golden), direct-booted, NTSC, with the drive empty (`set_disc` may put a disc in later). `bios` is ignored (HLE kernel only, never a BIOS); pass NULL/0. Anything that is not a PS-X EXE is `FB_ERR_ROM`. Discs use `create_disc` (below): a 700 MB image is never handed over in memory |
+| `FbInfo` | `width 320, height 240` (PAL 288; the base picture, see `FbDisplay`); NTSC `fps_num 645120, fps_den 10783` (the CPU clock 33868800 Hz over 263 lines of 2152.5 cycles, reduced; about 59.8275 Hz); `sample_rate 48000`; `ports 2` |
+| `FbDisplay` (v1.1) | base 320 x 240 NTSC, **320 x 288 PAL** (the region's visible lines, so the app's integer scale uses the right height), max 640 x 512, `tv_par` 1/1, flags `FB_DISPLAY_VARIABLE_SIZE \| FB_DISPLAY_ASPECT_4_3` (the v1.3 constant, below) |
 | `fb_fig_frame_size` (v1.1) | the picture the GPU displays: width 256, 320, 368, 512 or 640 (the dot clock), height = the display range's lines (typically 224-240 NTSC, up to 288 PAL), doubled in 480-line interlace, clamped to 1..512. Changes only on `run_frame`, `state_load` or `reset` |
 | `fb_fig_framebuffer` | `frame_width x frame_height` RGBA8888, tightly packed, A = 255, allocated once at 640 x 512. 15-bit pixels are expanded to 8 bits a channel; 24-bit display mode (MDEC video) is copied as is. Black while the GPU's display is off |
 | input mask | ports 0 and 1, bits 0-11 as v1.0 by **position** (A = Circle east, B = Cross south, X = Triangle north, Y = Square west, L = L1, R = R1), plus bits 12-16 (below) |
 | `audio_read` | 48 kHz stereo, resampled from the SPU's 44.1 kHz (M6). Until then, silence of the exact length: 48000 frames per emulated second |
-| `sram_*` | memory card 1 (see "Memory cards") |
+| `sram_*` | memory card 1 (see "Memory cards"); `sram_size` is 131072 right after create, since card 1 is in by default |
 | `state_*` | Fig's own versioned format: `FIG`, version, the disc's identity, then the machine (about 3.3 MB, the two cards included only for comparison). **No disc and no memory card contents** (see "States"). Another game's, another disc's, another version's or garbage is `FB_ERR_STATE` and changes nothing |
 
-PAL discs: `FbInfo` takes the disc's region at `create_disc` (the licence string in sector 4):
-PAL is `fps_num 1411200, fps_den 28103` (314 lines of 2148 cycles, about 50.215 Hz). Fig has only
-been run on NTSC-U discs so far; PAL is not verified.
+PAL discs: the region comes from the disc at `create_disc` (the licence string in sector 4) and
+is **fixed for the core's lifetime**. `FbInfo` (PAL: `fps_num 1411200, fps_den 28103`, 314 lines
+of 2148 cycles, about 50.215 Hz) and `FbDisplay` never change afterwards, and a `set_disc` to a
+disc of the other region is `FB_ERR_ROM`. A core created from an EXE is NTSC. Fig has only been
+run on NTSC-U discs so far; PAL is not verified.
 
 ## v1.3 additions
 
@@ -37,13 +44,19 @@ been run on NTSC-U discs so far; PAL is not verified.
 v1.1's rule already gives a per-frame size: a max-size buffer, `frame_size` after every
 `run_frame`, and every frame drawn into the rectangle the app computed from the **base** size. A
 PS1 frame of any width (256-640) spans the same TV picture, and its lines span the same height,
-so that rule is right for Fig unchanged. What Fig adds is one flag:
+so that rule is right for Fig unchanged. What Fig adds is one bit in `FbDisplay.flags`.
+
+It is **a v1.3 constant, not a new `FbDisplayFlags` variant**. fbcore.h takes that enum from
+the first v1.1 crate (olive-ffi), so a variant added here would be missing from the header or
+would fail fbcore's assert. The `u32` flags field and the v1.1 enum stay untouched. The constant
+lives in a v1.3 types fragment, like v1.2's `FB_MAX_SCREENS`:
 
 ```c
-typedef enum FbDisplayFlags {
-    FB_DISPLAY_VARIABLE_SIZE = 1 << 0,  // v1.1
-    FB_DISPLAY_ASPECT_4_3    = 1 << 1,  // v1.3: every frame fills a 4:3 picture, whatever its size
-} FbDisplayFlags;
+// v1.3. In FbDisplay.flags: every frame fills a 4:3 picture, whatever its size.
+#define FB_DISPLAY_ASPECT_4_3 (1u << 1)
+```
+```rust
+pub const FB_DISPLAY_ASPECT_4_3: u32 = 2; // 1 << 1
 ```
 
 With `FB_DISPLAY_ASPECT_4_3` the app shows a 4:3 rectangle (integer scale on the base height,
@@ -52,6 +65,10 @@ square-pixel option: PS1 pixels are never square, and a 256- and a 640-wide fram
 game must land in the same place. `tv_par` stays 1/1 (320:240 is already 4:3) so v1.1 apps that
 ignore the new bit still get the right shape for the base mode. The desktop frontend does the
 same.
+
+**`FB_DISPLAY_ASPECT_4_3` wins over v1.1's size heuristics.** The app draws every frame into
+the 4:3 rectangle as it is. It never halves a frame it judges hi-res or interlaced; otherwise
+iOS's SNES `logicalSize` rule would halve a PAL 288-line frame.
 
 ### 2. Buttons past bit 11
 
@@ -106,8 +123,12 @@ the core reads them through callbacks, so nothing has to fit in memory and no pa
 file-system access is needed (iOS security-scoped URLs and Android SAF descriptors both work):
 
 ```c
-// v1.3. One file of a disc image. The app keeps ctx alive until destroy, or until a
-// set_disc that replaces this disc returns.
+// v1.3. One file of a disc image. Lifetimes:
+// - the files array and the name strings need only live for the call that takes them (the
+//   core copies the names);
+// - ctx and read stay valid until destroy, or until a set_disc that replaces this disc
+//   returns; no read is called after destroy returns;
+// - on FB_ERR_ROM the core keeps no ctx and makes no further reads from that call's files.
 typedef struct FbFile {
     const char* name;       // UTF-8 file name without directories, as a cue's FILE line names it
     uint64_t    size;       // bytes
@@ -126,15 +147,21 @@ typedef struct FbFile {
 FbCore*  fb_<x>_create_disc(const FbFile* files, size_t count, FbStatus* out);
 
 // v1.3. Swaps the disc in the running machine. count 0 (files may be NULL) opens the lid and
-// leaves the drive empty; with files, the core inserts that disc and closes the lid. If the lid
-// was closed, the core opens it first and holds it open for 60 emulated frames (games such as
-// Final Fantasy VII and Metal Gear Solid wait to see it open), then closes it with the new disc.
-// On FB_ERR_ROM nothing changes (the old disc stays, and its ctxs stay in use).
+// leaves the drive empty; with files, the core inserts that disc and closes the lid:
+// - lid closed: the core opens it, holds it open for 60 emulated frames (games such as Final
+//   Fantasy VII and Metal Gear Solid wait to see it open), then closes it on the new disc;
+// - during that hold: the new disc replaces the one waiting and the hold runs on; the
+//   replaced disc's ctxs are released when this call returns;
+// - lid already open (after a count-0 call): it closes at once, with no hold.
+// Allowed on a core created from an EXE, whose drive starts empty. A disc of the other region
+// is FB_ERR_ROM. On FB_ERR_ROM nothing changes: the old disc stays, and its ctxs stay in use.
 FbStatus fb_<x>_set_disc(FbCore* core, const FbFile* files, size_t count);
 
-// v1.3. The inserted disc's identity, as SYSTEM.CNF's boot file (e.g. "SCUS_941.63"), NUL-
-// terminated into out (at most cap bytes). Returns the length without the NUL; 0 with no disc or
-// an EXE. Stable across runs: apps key per-disc data (states, covers) on it.
+// v1.3. The inserted disc's identity, as SYSTEM.CNF's boot file (e.g. "SCUS_941.63").
+// snprintf style: returns the full length without the NUL whatever cap is, copies at most
+// cap - 1 bytes and always NUL-terminates when cap > 0 (out may be NULL with cap 0, to ask
+// for the length). 0 with no disc or an EXE. Stable across runs: apps key per-disc data
+// (states, covers) on it.
 size_t   fb_<x>_disc_id(const FbCore* core, char* out, size_t cap);
 ```
 
@@ -152,9 +179,9 @@ size_t   fb_<x>_disc_id(const FbCore* core, char* out, size_t cap);
 
 Shared-type rule as in v1.1: `FbFile` (`#[repr(C)]`, fields in this order: `name: *const c_char`,
 `size: u64`, `ctx: *mut c_void`, `read: Option<unsafe extern "C" fn(*mut c_void, u64, *mut u8,
-usize) -> i64>`, 32 bytes on 64-bit targets), `FbPadKind` and the new `FbDisplayFlags` value are
-defined in each v1.3 crate under these names, taken by `gen-header.sh` from the first, and
-const-asserted by fbcore.
+usize) -> i64>`, 32 bytes on 64-bit targets), `FbPadKind` and the constant
+`FB_DISPLAY_ASPECT_4_3` are defined in each v1.3 crate under these names. `gen-header.sh` takes
+them from the first v1.3 crate (a v1.3 types fragment), and fbcore const-asserts them.
 
 ### 5. Memory cards
 
@@ -177,8 +204,15 @@ void     fb_<x>_card_insert(FbCore* core, uint32_t slot, bool inserted);
 ```
 
 - `card_write` / `sram_write` take **exactly 131072 bytes** (`FB_ERR_SAVE` otherwise, `FB_ERR_ARG`
-  for NULL), at any time, not only before the first frame: it is a card swap, and the game sees
-  a new card. A blank image is not formatted: games offer to format it.
+  for NULL), at any time:
+  - before the first frame it is the boot restore: the card is simply that image, in its
+    power-on state, and no swap is signalled. (Every card powers on with FLAG bit 3 set until
+    its first write, psx-spx "FLAG Byte": 08h on power-up and on re-inserting, restored or not, so the game sees
+    exactly what a cold boot with that card shows.)
+  - after the first frame it is a card swap, and the game sees a new card (FLAG bit 3).
+
+  A blank image is not formatted: games offer to format it.
+- `sram_size` / `card_size(0)` are 131072 right after create, since card 1 is in by default.
 - `card_dirty` turns true on any write the game makes and false on `card_read`. The app writes
   the file when it sees it, and on backgrounding (both apps already do this for `sram_dirty`).
 - Where cards live is the app's choice; the desktop frontend's choice and its reasoning are in
@@ -196,8 +230,8 @@ roll a card back and lose a save made since:
   inserted is `FB_ERR_STATE` and changes nothing. A multi-disc app stores which disc a resume
   state was made on and inserts that one (`set_disc`) before loading.
 - The state records each card as it was made with, to compare and never to restore. If a live
-  card differs on load (contents or insertion), the core marks that card as newly inserted (FLAG bit 3), exactly as if it had been swapped, so a
-  game re-reads the directory instead of trusting a stale cache. The app's rewind ring loads
+  card differs on load (contents or insertion), the core marks that card as newly inserted
+  (FLAG bit 3), exactly as if it had been swapped, so a game re-reads the directory instead of trusting a stale cache. The app's rewind ring loads
   states every few frames; cards are written rarely enough that this costs nothing.
 - Pad kinds, axes, buttons and card insertion are host inputs (v1.2 rule (d)) and survive a load.
 - Implemented in fig-core already (`Psx::load_state`, test `a_state_load_keeps_the_cards`), so the
@@ -212,26 +246,33 @@ follows a test program that switches 320x240 → 640x480 interlace → 256x240 (
 `-32768 → 00h, 0 → 80h, 32767 → FFh` in analog mode and are absent from the 41h reply;
 `create_disc` from an in-memory callback (the core's `testdisc` builder) with a cue and two track
 files, a missing FILE (`FB_ERR_ROM`), a lone `.iso`, a read error mid-run (no panic, the game sees
-an error); `set_disc` holds the lid open 60 frames, then GetStat shows the new disc;
-`disc_id` round trip; cards: sizes, 131072-only writes, dirty and read, insert/pull, card 2;
+an error); `set_disc` holds the lid open 60 frames, then GetStat shows the new disc; a second
+`set_disc` during the hold replaces the waiting disc; after a count-0 open it closes at once; a
+replaced or refused disc's ctxs see no further reads; `set_disc` on an EXE core; PAL info and
+display stay fixed, and a cross-region `set_disc` is refused; a card write before the first frame
+leaves FLAG bit 3 clear; `disc_id` round trip, with truncation and the NUL for small caps; cards: sizes, 131072-only writes, dirty and read, insert/pull, card 2;
 states: round trip (save at 60, run 60, load, run 60, same hash), another disc's state refused,
 cards untouched by a load and flagged as new when they differ, host inputs after a load; NULL
 safety on every new call. The golden: an own EXE after 60 frames, FNV-1a 64 of its frame, pinned
 with the contact sheet when implemented.
 
-## Open points for IOS and Android
+## The test disc for the app CIs
 
-1. **Callbacks or paths for discs.** Callbacks cost one indirect call per 2352-byte sector (about
-   150 a second at 2x speed) and need no file-system access from the core. If both apps prefer
-   paths (`const char* const* paths`), the core can take paths too; it should not take both.
-   Android may prefer raw file descriptors from SAF (`ParcelFileDescriptor.detachFd`) that the
-   core preads itself, avoiding a JNI upcall per sector: an `FbFile` variant with an `fd` in
-   place of `ctx`/`read` (the core owns and closes it) is ready to offer if so.
-2. **States without cards** (section 6) departs from Pear's rule (c) on purpose. Agree or say why
-   not.
+Fig will ship a small, freely licensed test disc so both app CIs can test the `FbFile`
+trampoline through `create_disc`. It is a cue plus two bins of a few MB, built by fig-core's
+`testdisc` builder around one of Fig's own MIT test EXEs (`tests/roms`), and comes with the EXE
+golden (FNV-1a 64 after 60 frames). Both go into `release.yml`'s asset list, Pear-style, once
+they exist (with fig-ffi, M5).
+
+## Agreed points (IOS, 2026-10-07; Android to come)
+
+1. **Callbacks only, no paths.** Callbacks cost one indirect call per 2352-byte sector (about
+   150 a second at 2x speed) and need no file-system access from the core. Android can serve
+   `read` with `pread` on a detached SAF fd (`ParcelFileDescriptor.detachFd`). If Android's
+   review asks the core to pread the fd itself (no JNI upcall per sector), an `FbFile` variant
+   with an `fd` in place of `ctx`/`read` is ready to offer.
+2. **States without cards** (section 6). This departs from Pear's rule (c) on purpose.
 3. **Default pads:** DualShock in digital mode on port 0 (games that need analog prompt for it,
    and the app's Analog button turns it on), port 1 empty.
-4. **The 60-frame lid-open hold** in `set_disc`: a fixed number, or a `fb_fig_set_lid` call like
-   Pear's for apps that want the lid as a button? Fig proposes the fixed hold; it is simpler for
-   both UIs.
-5. Rumble is in the generic shape the v1.2 doc asked for; the apps may wire it later.
+4. **The fixed 60-frame lid-open hold** in `set_disc`, with no separate lid call.
+5. **Rumble** in the generic shape the v1.2 doc asked for; the apps wire it later.

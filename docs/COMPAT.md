@@ -156,7 +156,8 @@ error clears), holds it open for 60 frames, and closes it on the new disc; stat 
 until a Nop after the door closes (psx-spx "Status code", "Nop"; test
 `the_door_latches_shell_open_until_a_nop_after_it_closes`). **Not yet tried on a multi-disc
 title:** FF7 and MGS are not past their intros (M5). The 60-frame hold is Fig's choice, not
-hardware's.
+hardware's. A second swap during the hold replaces the waiting disc; with the door already open
+(`open_lid`) a swap closes it at once (agreed with IOS for CORE-ABI v1.3).
 
 ## Copy protection
 
