@@ -1,0 +1,22 @@
+/tools/
+/target/
+/traces/
+*.cue
+*.chd
+*.iso
+*.img
+*.exe
+*.mcd
+*.zip
+*.sav
+*.bin
+# test-ROM payloads (our own, generated: see each ROM's Makefile)
+*.wav
+*.log
+*.png
+!docs/**/*.png
+!tests/golden/**/*.png
+*.state
+.env
+__pycache__/
+/tests/roms/**/build/
