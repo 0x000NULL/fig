@@ -1,14 +1,18 @@
-# fig-ffi: CORE-ABI v1.3 (DRAFT, not frozen)
+# fig-ffi: CORE-ABI v1.3 (frozen 2026-10-07)
 
-Fig's proposed additions to CORE-ABI, written 2026-10-07 at M4 to be agreed with
+Fig's additions to CORE-ABI, agreed on 2026-10-07 with
 fruit-basket-ios (which owns `docs/CORE-ABI.md`) and fruit-basket-android. The baseline is v1.2
-as frozen in Pear's `docs/ffi-v1.2.md`. **Nothing here is binding until it
-is agreed**; then this file is renamed `docs/ffi-v1.3.md`.
+as frozen in Pear's `docs/ffi-v1.2.md`. Any change from here is a new CORE-ABI revision,
+agreed the same way. App work starts after Fig desktop v0.1.0 (M6).
 
-**Review state.** IOS reviewed it against fruit-basket-ios main e249cdf (2026-10-07). It agreed
-all five open points (now "Agreed points" at the end). Its header fix (the 4:3 flag is a
-constant, not an enum variant) and wording items A-F are folded in below. Android's review is
-still to come.
+**Reviews.**
+- IOS reviewed it against fruit-basket-ios main e249cdf. It agreed all five points, and asked for
+  a header fix (the 4:3 flag is a constant, not an enum variant) and wording items A-F.
+- Android reviewed it at 36e0c0a. It agreed all five points, confirmed the macro shape fits, and
+  asked for two wording items: `read` purity, and what integer scale means.
+
+All of them are folded in below. fig-ffi keeps the v1.1 `FbDisplayFlags` enum unchanged for
+fbcore's `assert_v1_1_types!`.
 
 v1.3 is additive in the v1.1 sense: no v1.0, v1.1 or v1.2 signature, layout or meaning changes,
 and the shipped cores stay where they are (`abi_minor` 0, 1 or 2). Fig implements all of v1.0
@@ -65,6 +69,10 @@ square-pixel option: PS1 pixels are never square, and a 256- and a 640-wide fram
 game must land in the same place. `tv_par` stays 1/1 (320:240 is already 4:3) so v1.1 apps that
 ignore the new bit still get the right shape for the base mode. The desktop frontend does the
 same.
+
+**Integer scale means an integer scale of the base height,** not pixel-exact for every frame. A
+224-line frame drawn into the 240-line base's 4:3 rectangle is stretched 240/224 vertically, as a
+CRT shows it. That is intended, and both apps' "Integer · N×" label means N times the base height.
 
 **`FB_DISPLAY_ASPECT_4_3` wins over v1.1's size heuristics.** The app draws every frame into
 the 4:3 rectangle as it is. It never halves a frame it judges hi-res or interlaced; otherwise
@@ -135,7 +143,8 @@ typedef struct FbFile {
     void*       ctx;        // the app's handle
     // Reads len bytes at offset into buf. Returns the bytes read: len, or less only at the end of
     // the file; a negative value is an I/O error. Called only from inside a fb_<x>_ call, on the
-    // thread that made it.
+    // thread that made it. read may be called many times, for overlapping ranges and in any
+    // order; it must be pure, with no seek state between calls.
     int64_t   (*read)(void* ctx, uint64_t offset, uint8_t* buf, size_t len);
 } FbFile;
 
@@ -168,6 +177,8 @@ size_t   fb_<x>_disc_id(const FbCore* core, char* out, size_t cap);
 - A read error (negative or short read inside the file) is a disc read error to the game, as a
   scratched disc: the drive reports it and the game retries or shows its own error. It never
   crashes or poisons the core.
+- A swap made from the app's pause screen completes after resume, because the hold runs in
+  emulated frames.
 - Multi-disc sets are the app's: the library groups "(Disc N)" folders (or an `.m3u`) and
   offers the swap. The core never sees more than one disc at a time.
 - Threads: callbacks run synchronously inside `create_disc`, `set_disc`, `run_frame`,
@@ -264,13 +275,14 @@ trampoline through `create_disc`. It is a cue plus two bins of a few MB, built b
 golden (FNV-1a 64 after 60 frames). Both go into `release.yml`'s asset list, Pear-style, once
 they exist (with fig-ffi, M5).
 
-## Agreed points (IOS, 2026-10-07; Android to come)
+## Agreed points (IOS and Android, 2026-10-07)
 
 1. **Callbacks only, no paths.** Callbacks cost one indirect call per 2352-byte sector (about
    150 a second at 2x speed) and need no file-system access from the core. Android can serve
-   `read` with `pread` on a detached SAF fd (`ParcelFileDescriptor.detachFd`). If Android's
-   review asks the core to pread the fd itself (no JNI upcall per sector), an `FbFile` variant
-   with an `fd` in place of `ctx`/`read` is ready to offer.
+   `read` with `pread` on a detached SAF fd (`ParcelFileDescriptor.detachFd`). Android builds
+   the `FbFile` itself (ctx = the fd, read = a Rust pread trampoline), so there is no fd
+   variant. On the app side, non-seekable SAF fds (cloud providers) are copied into app storage
+   first.
 2. **States without cards** (section 6). This departs from Pear's rule (c) on purpose.
 3. **Default pads:** DualShock in digital mode on port 0 (games that need analog prompt for it,
    and the app's Analog button turns it on), port 1 empty.
