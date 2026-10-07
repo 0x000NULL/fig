@@ -33,7 +33,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | SingleStepTests/r3000 (pinned 51e2274), all 55 files x 1000 | PASS | 55,000 / 55,000. Every field compared: r0-r31, HI, LO, PC, the branch delay state (target, in slot, taken), the load delay (register, value), EPC, TAR, CAUSE, and the bytes stored. One field rule, below |
 | ps1-tests cpu/cop | PASS | psx.log matched exactly (17 passes + Done). Taught: SWC0 raises CpU with CU0 clear even in kernel mode; an unknown COP0 command (`cop0 1Fh`) does nothing |
 | ps1-tests cpu/code-in-io | PASS | psx.log matched exactly. Taught: code runs from the SPU and DMA registers; the interrupt controller, the MDEC and the scratchpad raise IBE |
-| ps1-tests cpu/io-access-bitwidth | M4 | needs every device it probes (SIO, CD-ROM, MDEC, SPU). Its BIOS row reads Sony's first BIOS opcode (3C080013h) at BFC00000h; Fig's window holds no Sony code, so that one row is never applicable (rule, asserted count, at M4) |
+| ps1-tests cpu/io-access-bitwidth | PASS (M4) | under the bitwidth rule (below). Fixed for it, from psx-spx: CD-ROM (DEV5, 8-bit SBUS) wide accesses are one byte access per byte at the same register unless DEV5's Auto Increment bit 13 is set; SIO0 MR keeps bits 0-5 and 8; SIO1 is register storage (MR bits 0-7, CR bit 6 resets, word stores CROP to 16 bits, 1F80105Ch reads "X ROR 8 AND 1F1Fh OR C0C0h"); DICR does not store bit 6 (observed, CLEAN-ROOM); the kernel printf prints `%#x` of 0 as "0" |
 | ps1-tests cpu/access-time | M7 | no assertions upstream ("manually compare"). Fig now: RAM 7.1, BIOS 27.1, scratchpad 0.99, I/O 5.0, SPU 5.0/10.2, cache control 1.1 cycles; hardware: RAM 5.1-5.3, BIOS 7.6/12.9/24.9, scratchpad 0.9-1.5, I/O 2.9-3.8, CD-ROM 8/14/26, SPU 18/18/39, expansion 2 11/26/56. Gated with the timing work |
 
 ## Kernel and system (M2)
@@ -56,6 +56,24 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 the only other lines allowed between its first and last line are the named extras, each once,
 with the count asserted (otc-test: the two named tests reporting pass, 2; gte/test-all: "Total
 tests: 1150", 1). Any other extra line, or a FAIL anywhere, fails.
+
+**Bitwidth rule** (`cpu_io_access_bitwidth`; ruled 2026-10-07). Every line
+of the log, headers and CRASH cells included, must match exactly, except:
+- not applicable, 6 lines (count asserted): the three BIOS lines read Sony's first BIOS opcode
+  (3C080013h at BFC00000h), which Fig's window never holds; the three EXPANSION3 lines
+  (1FA00000h, DEV1) read bus residue with no device attached (hardware: FF785678h, FF785678h,
+  FF341234h; FF78h, 7F78h; 78h; Fig: open bus FFh), psx-spx "I/O Map": DEV1 "Not used by BIOS
+  or any PSX games";
+- low 16 bits only, 6 cells (count asserted): the 32-bit reads of the 16-bit I_MASK and
+  T0_TARGET, whose upper halves are residue (hardware 1234h, and 3C04h, an opcode fetch, after
+  the word store to T0_TARGET). psx-spx "Unpredictable Things": 32bit reads of a lone 16bit port
+  "often return garbage in the unused 16bits"; its "Partial-Word Writes" capture saw a different
+  echo for I_MASK (BF800xxxh), so the value is not deterministic.
+
+**Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
+eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
+MR)". Fig always ORs C0C0h (what cpu/io-access-bitwidth reads); the 8080h case, and which lengths
+select it, is unverified.
 
 **Own-EXE rule** (`own_*` in `fig-test/tests/test_programs.rs`; the EXEs are committed in
 `tests/roms/bin`, checked against their sources by `own_roms_are_current`). The EXE's `expected.txt` lines

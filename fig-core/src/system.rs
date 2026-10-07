@@ -33,6 +33,8 @@ pub struct System {
     pub cdrom: Cdrom,
     /// The controller ports: pads and memory cards.
     pub sio0: Sio0,
+    /// The serial port (nothing attached).
+    pub sio1: sio::Sio1,
     /// SPU registers as plain storage until M6 (1F801C00h-1F801FFFh, halfwords).
     pub spu_regs: Vec<u16>,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
@@ -69,6 +71,7 @@ impl System {
             gpu: Gpu::default(),
             cdrom: Cdrom::new(),
             sio0: Sio0::new(),
+            sio1: sio::Sio1::default(),
             spu_regs: vec![0; 0x200],
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
@@ -201,8 +204,7 @@ impl System {
             0x044..=0x047 => self.sio0.read(4),
             0x048..=0x04B => self.sio0.read(8) | self.sio0.read(0xA) << 16,
             0x04C..=0x04F => self.sio0.read(0xE) << 16,
-            0x054..=0x057 => sio::SIO1_STAT,
-            0x050..=0x05F => 0,
+            0x050..=0x05F => self.sio1.read(off & 0xC),
             0x060..=0x063 => self.ram_size,
             0x070..=0x073 => self.irq.stat,
             0x074..=0x077 => self.irq.mask,
@@ -226,6 +228,20 @@ impl System {
         }
     }
 
+    /// The byte units of a CD-ROM access at `p` (see `read`): reads when `write` is None.
+    fn cd_units(&mut self, p: u32, size: Size, write: Option<u32>) -> u32 {
+        let step = self.memctrl[6] & (1 << 13) != 0;
+        let mut v = 0;
+        for k in 0..size as u32 {
+            let reg = if step { (p + k) & 3 } else { p & 3 };
+            match write {
+                Some(w) => self.cdrom.write8(reg, (w >> (8 * k)) as u8, self.now, &mut self.irq),
+                None => v |= (self.cdrom.read8(reg) as u32) << (8 * k),
+            }
+        }
+        v
+    }
+
     fn io_write(&mut self, phys: u32, v: u32, size: Size) {
         let off = phys - 0x1F80_1000;
         // Sub-word stores reach the register with their lane's bits.
@@ -236,6 +252,11 @@ impl System {
             0x040..=0x04C => {
                 self.sio0.write(phys - 0x1F80_1040, v, self.now);
                 self.reschedule();
+            }
+            o @ 0x050..=0x05C => {
+                // psx-spx "I/O Write Datasize": SIO registers take 16 bits; a word store
+                // writes only the low half (CROP).
+                self.sio1.write(o - 0x50 + (phys & 2), v);
             }
             0x060 => self.ram_size = word,
             0x070 => self.irq.ack(word),
@@ -464,14 +485,13 @@ impl Bus for System {
                 b[..size as usize].copy_from_slice(&self.mem.bios[o..(o + size as usize).min(BIOS_SIZE)]);
                 Ok(u32::from_le_bytes(b))
             }
-            // The CD-ROM's registers are 8-bit with read side effects (FIFOs): a byte read
-            // takes one byte, a halfword read of RDDATA two (psx-spx "RDDATA").
-            Region::Other(p @ 0x1F80_1800..=0x1F80_1803) if size != Size::Word => {
-                self.advance(8);
-                let v = match size {
-                    Size::Half if p & 3 == 2 => self.cdrom.read_data() as u32 | (self.cdrom.read_data() as u32) << 8,
-                    _ => self.cdrom.read8(p & 3) as u32,
-                };
+            // The CD-ROM is an 8-bit SBUS device (DEV5): a wider access is one byte access per
+            // byte, all at the same register unless DEV5's Auto Increment bit (13) is set
+            // (psx-spx "Memory Control"; cpu/io-access-bitwidth). The registers have read side
+            // effects (FIFOs), so a halfword read of RDDATA takes two bytes.
+            Region::Other(p @ 0x1F80_1800..=0x1F80_1803) => {
+                self.advance(if size == Size::Word { 4 } else { 8 });
+                let v = self.cd_units(p, size, None);
                 self.reschedule();
                 Ok(v)
             }
@@ -501,6 +521,11 @@ impl Bus for System {
                 Ok(())
             }
             Region::Bios(_) => Ok(()), // ROM
+            Region::Other(p @ 0x1F80_1800..=0x1F80_1803) => {
+                self.cd_units(p, size, Some(value));
+                self.reschedule();
+                Ok(())
+            }
             Region::Other(p @ 0x1F80_1000..=0x1F80_1FFF) => {
                 self.io_write(p, value, size);
                 Ok(())

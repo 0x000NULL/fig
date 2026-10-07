@@ -197,3 +197,49 @@ fn gte_fuzz() {
         first_diff.map(|i| &want[i])
     );
 }
+
+/// cpu/io-access-bitwidth, compared cell by cell under the agreed rule (COMPAT): the BIOS row
+/// reads Sony's first opcode and is never applicable (3 lines); EXPANSION3 (DEV1) has no device
+/// and its reads are bus residue psx-spx does not model (3 lines); the 32-bit reads of the
+/// 16-bit I_MASK and T0_TARGET compare their low 16 bits only, the upper half being what
+/// psx-spx calls "garbage in the unused 16bits" (6 cells). Every other line, the headers and
+/// the CRASH cells included, must match exactly.
+#[test]
+fn cpu_io_access_bitwidth() {
+    let Some(dir) = fig_test::tests_dir() else {
+        eprintln!("FIG_TESTS_DIR unset: skipping cpu/io-access-bitwidth");
+        return;
+    };
+    let exe = dir.join("ps1-tests/cpu/io-access-bitwidth/io-access-bitwidth.exe");
+    let want = normalize(&std::fs::read_to_string(exe.with_file_name("psx.log")).unwrap(), false);
+    let psx = fig_test::run(&exe, 300).unwrap();
+    let got = normalize(psx.tty(), true);
+    let start = got.iter().position(|l| *l == want[0]).expect("no banner");
+    let got = &got[start..];
+    assert!(got.len() >= want.len(), "the TTY ends early:\n{}", got.join("\n"));
+    let (mut skipped, mut masked) = (0, 0);
+    let mut width = 0;
+    for (g, w) in got.iter().zip(&want) {
+        if let Some(rest) = w.strip_prefix("Reading as ") {
+            width = rest.split("bit").next().unwrap().parse::<u32>().unwrap();
+        }
+        if w.starts_with("BIOS ") || w.starts_with("EXPANSION3 ") {
+            skipped += 1;
+            continue;
+        }
+        if width == 32 && (w.starts_with("I_MASK ") || w.starts_with("T0_TARGET ")) {
+            let cells = |l: &str| {
+                l.split_whitespace().skip(2).map(|c| u32::from_str_radix(c.trim_start_matches("0x"), 16).unwrap()).collect::<Vec<_>>()
+            };
+            let (gc, wc) = (cells(g), cells(w));
+            assert_eq!(gc.len(), wc.len(), "{g}\n{w}");
+            for (a, b) in gc.iter().zip(&wc) {
+                assert_eq!(a & 0xFFFF, b & 0xFFFF, "low 16 bits:\n got {g}\nwant {w}");
+                masked += 1;
+            }
+            continue;
+        }
+        assert_eq!(g, w);
+    }
+    assert_eq!((skipped, masked), (6, 6), "rule counts: 6 lines not applicable, 6 cells masked");
+}

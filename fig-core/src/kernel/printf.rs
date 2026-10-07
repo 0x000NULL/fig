@@ -121,8 +121,10 @@ pub fn format(sys: &mut System, cpu: &Cpu) -> Vec<u8> {
                 .into_bytes();
                 if alt {
                     match conv {
-                        b'x' | b'p' => prefix = b"0x",
-                        b'X' => prefix = b"0X",
+                        // As in C, and on hardware (cpu/io-access-bitwidth prints "%#10x" of 0
+                        // as "0"): no prefix for zero.
+                        b'x' | b'p' if body != b"0" => prefix = b"0x",
+                        b'X' if body != b"0" => prefix = b"0X",
                         b'o' | b'O' if body[0] != b'0' => prefix = b"0",
                         _ => {}
                     }
@@ -198,6 +200,7 @@ mod tests {
     fn conversions_and_prefixes() {
         assert_eq!(run("%2d.%2-d|", &[5, 3]), " 5.3 |", "hardware takes '-' after the width");
         assert_eq!(run("%08x %X %#x %o", &[0xBEEF, 0xBEEF, 0x1F, 8]), "0000beef BEEF 0x1f 10");
+        assert_eq!(run("[%#x][%#5x]", &[0, 0]), "[0][    0]");
         assert_eq!(run("%+d % d %d %u", &[7, 7, -7i32 as u32, -1i32 as u32]), "+7  7 -7 4294967295");
         assert_eq!(run("[%-4s][%4s][%.2s]", &[0x8001_0100, 0x8001_0100, 0x8001_0100]), "[    ][    ][]");
         assert_eq!(run("%c%c%%", &[b'o' as u32, b'k' as u32]), "ok%");

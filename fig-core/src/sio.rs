@@ -417,7 +417,8 @@ impl Sio0 {
     pub fn write(&mut self, off: u32, v: u32, now: u64) {
         match off {
             0x0..=0x3 => self.send(v as u8, now),
-            0x8..=0x9 => self.mode = v as u16,
+            // psx-spx: bits 6-7 (SIO1's stop bits) read 0 on SIO0, as do 9-15.
+            0x8..=0x9 => self.mode = v as u16 & 0x13F,
             0xA..=0xB => {
                 let v = v as u16;
                 if v & 0x40 != 0 {
@@ -472,6 +473,43 @@ impl Sio0 {
 
 /// SIO1 status with nothing attached: transmitter ready and idle.
 pub const SIO1_STAT: u32 = 0x5;
+
+/// SIO1, the serial port, with nothing attached: register storage per psx-spx "Serial
+/// Interfaces". MR keeps bits 0-7, CR bit 6 resets CR, and the internal register at
+/// 1F80105Ch reads back as "X ROR 8, ANDed with 1F1Fh, ORed with C0C0h" (psx-spx; the 8080h
+/// variant it mentions for some character lengths is not modelled).
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
+pub struct Sio1 {
+    mode: u16,
+    ctrl: u16,
+    internal: u16,
+    baud: u16,
+}
+
+impl Sio1 {
+    /// A 32-bit view of the register word at 1F801050h + `off` (`off` = 0, 4, 8 or Ch).
+    pub fn read(&self, off: u32) -> u32 {
+        match off {
+            0x4 => SIO1_STAT,
+            0x8 => self.mode as u32 | (self.ctrl as u32) << 16,
+            0xC => ((self.internal.rotate_right(8) & 0x1F1F) | 0xC0C0) as u32 | (self.baud as u32) << 16,
+            _ => 0,
+        }
+    }
+
+    /// A store at 1F801050h + `off` (16-bit registers take the low 16 bits of `v`).
+    pub fn write(&mut self, off: u32, v: u32) {
+        match off & !1 {
+            0x8 => self.mode = v as u16 & 0xFF,
+            0xA if v & 0x40 != 0 => self.ctrl = 0,
+            0xA => self.ctrl = v as u16 & !0x50,
+            0xC => self.internal = v as u16,
+            0xE => self.baud = v as u16,
+            _ => {}
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

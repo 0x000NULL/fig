@@ -121,11 +121,29 @@ impl Dma {
                 }
                 0x74 => {
                     let ack = v & 0x7F00_0000;
-                    self.dicr = (self.dicr & 0x7F00_0000 & !ack) | (v & 0x00FF_807F);
+                    // Bit 6 is not stored, though psx-spx lists bits 0-6 (cpu/io-access-bitwidth
+                    // reads 78h back as 38h).
+                    self.dicr = (self.dicr & 0x7F00_0000 & !ack) | (v & 0x00FF_803F);
                     (None, self.update_master())
                 }
                 _ => (None, false),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dicr_does_not_store_bit_6() {
+        // cpu/io-access-bitwidth: 12345678h written to DICR reads back 00340038h (bits 0-5,
+        // the enables 16-22 and master 23; bit 6 and the unused 7-14 read 0).
+        let mut d = Dma::default();
+        d.write(0x74, 0x1234_5678);
+        assert_eq!(d.read(0x74), 0x0034_0038);
+        d.write(0x74, 0x0000_0078);
+        assert_eq!(d.read(0x74) & 0x7F, 0x38);
     }
 }
