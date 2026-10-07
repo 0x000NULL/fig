@@ -237,6 +237,7 @@ enum Target {
     Nobody,
 }
 
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sio0 {
     pub pads: [Pad; 2],
     pub cards: [Card; 2],

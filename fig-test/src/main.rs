@@ -25,6 +25,16 @@ struct Args {
     /// Also write `<png stem>-<frame>.png` at these frames.
     #[arg(long, value_delimiter = ',')]
     shots: Vec<u32>,
+    /// With --shots and --png: also write main RAM (2 MB) as `<png stem>-<frame>.ram`.
+    #[arg(long)]
+    ram: bool,
+    /// Load this save state (taken from the same image with --state-out) before running; frame
+    /// numbers continue from the state's.
+    #[arg(long)]
+    state_in: Option<PathBuf>,
+    /// Write a save state at the end of the run.
+    #[arg(long)]
+    state_out: Option<PathBuf>,
     /// Expected frame hash (16 hex digits); a mismatch exits 1.
     #[arg(long)]
     expect: Option<String>,
@@ -59,15 +69,27 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         Some(p) => fig_test::InputScript::load(p)?,
         None => fig_test::InputScript::default(),
     };
+    let first = match &args.state_in {
+        Some(p) => {
+            psx.load_state(&std::fs::read(p)?).map_err(anyhow::Error::msg)?;
+            psx.frame as u32
+        }
+        None => 0,
+    };
     let start = std::time::Instant::now();
     let mut shot_err = None;
-    fig_test::run_with_input(&mut psx, &script, args.frames, |f, p| {
+    fig_test::run_with_input_from(&mut psx, &script, first, args.frames, |f, p| {
         if args.shots.contains(&f) {
             if let Some(base) = &args.png {
                 let stem = base.file_stem().unwrap_or_default().to_string_lossy();
                 let path = base.with_file_name(format!("{stem}-{f}.png"));
                 if let Err(e) = fig_test::write_png(p, &path) {
                     shot_err.get_or_insert(e);
+                }
+                if args.ram
+                    && let Err(e) = std::fs::write(path.with_extension("ram"), &p.sys.mem.ram[..])
+                {
+                    shot_err.get_or_insert(e.into());
                 }
             }
             println!("shot {f}: {:016x}", fig_test::frame_hash(p));
@@ -77,6 +99,9 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         return Err(e);
     }
     let dt = start.elapsed().as_secs_f64();
+    if let Some(p) = &args.state_out {
+        std::fs::write(p, psx.save_state())?;
+    }
     if let Some(p) = &args.png {
         fig_test::write_png(&psx, p)?;
     }
@@ -103,7 +128,7 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         vram_ok = diff.is_empty();
     }
     let hash = format!("{:016x}", fig_test::frame_hash(&psx));
-    println!("frames={} hash={hash} pc={:08x} ({:.1} fps)", args.frames, psx.cpu.pc, args.frames as f64 / dt.max(1e-9));
+    println!("frames={} hash={hash} pc={:08x} ({:.1} fps)", args.frames, psx.cpu.pc, (args.frames - first) as f64 / dt.max(1e-9));
     Ok(vram_ok
         && match &args.expect {
             Some(want) => {

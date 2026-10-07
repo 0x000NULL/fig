@@ -47,6 +47,7 @@ pub fn region(addr: u32) -> Region {
 }
 
 /// The machine's memories.
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Memory {
     pub ram: Box<[u8]>,
     pub scratch: Box<[u8]>,

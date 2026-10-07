@@ -35,6 +35,7 @@ const ERROR: u8 = 5;
 
 /// What the drive head is doing (stat bits 5-7: only one at a time).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 enum Activity {
     Idle,
     /// Seeking; then reading, playing or stopping still (a plain SeekL/SeekP).
@@ -44,6 +45,7 @@ enum Activity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 enum After {
     Read,
     Play,
@@ -52,6 +54,7 @@ enum After {
 
 /// A second response waiting for its time and for the CPU to clear the cause before it.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 struct Pending {
     at: u64,
     cause: u8,
@@ -59,7 +62,10 @@ struct Pending {
     len: usize,
 }
 
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Cdrom {
+    /// The inserted disc (not part of a save state: the frontend re-inserts it).
+    #[cfg_attr(feature = "savestate", serde(skip))]
     pub disc: Option<Disc>,
     /// Log register accesses and responses here (debugging; `fig-test --trace-cd`).
     pub trace: Option<String>,

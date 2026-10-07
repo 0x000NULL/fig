@@ -31,13 +31,33 @@ pub const CPU_HZ: u32 = 33_868_800;
 pub const CYCLES_PER_FRAME: u64 = 263 * 4305 / 2;
 
 /// The whole machine.
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Psx {
     pub cpu: Cpu,
     pub sys: System,
-    /// What the last boot loaded.
+    /// What the last boot loaded (not saved in a state).
+    #[cfg_attr(feature = "savestate", serde(skip))]
     pub boot: Option<BootInfo>,
     /// Frames run since power-on.
     pub frame: u64,
+}
+
+#[cfg(feature = "savestate")]
+impl Psx {
+    /// The machine's state (bincode). The disc is not part of it: [`Psx::load_state`] keeps the
+    /// one inserted, which must be the same disc.
+    pub fn save_state(&self) -> Vec<u8> {
+        bincode::serialize(self).expect("a Psx always serializes")
+    }
+
+    /// Restores a [`Psx::save_state`] state, keeping the inserted disc and the boot record.
+    pub fn load_state(&mut self, data: &[u8]) -> Result<(), String> {
+        let mut new: Psx = bincode::deserialize(data).map_err(|e| e.to_string())?;
+        new.sys.cdrom.disc = self.sys.cdrom.disc.take();
+        new.boot = self.boot.take();
+        *self = new;
+        Ok(())
+    }
 }
 
 impl Default for Psx {

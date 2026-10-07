@@ -292,8 +292,20 @@ pub fn button_bit(name: &str) -> Option<u16> {
 
 /// Runs `frames` frames with an input script, calling `each(frame_number, psx)` after each one
 /// (frame numbers start at 1).
-pub fn run_with_input(psx: &mut Psx, script: &InputScript, frames: u32, mut each: impl FnMut(u32, &mut Psx)) -> anyhow::Result<()> {
-    for f in 0..frames {
+pub fn run_with_input(psx: &mut Psx, script: &InputScript, frames: u32, each: impl FnMut(u32, &mut Psx)) -> anyhow::Result<()> {
+    run_with_input_from(psx, script, 0, frames, each)
+}
+
+/// The same, from frame `start` (a machine that has already run `start` frames: a reboot or a
+/// loaded state); frame numbers and the script's keep counting from there.
+pub fn run_with_input_from(
+    psx: &mut Psx,
+    script: &InputScript,
+    start: u32,
+    frames: u32,
+    mut each: impl FnMut(u32, &mut Psx),
+) -> anyhow::Result<()> {
+    for f in start..frames {
         psx.set_buttons(script.buttons(f)?);
         psx.run_frame();
         each(f + 1, psx);

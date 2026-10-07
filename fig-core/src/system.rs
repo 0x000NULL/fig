@@ -22,6 +22,7 @@ pub const PAL_LINES: u32 = 314;
 const NTSC_LINE_HALF: u64 = 4305;
 const PAL_LINE_HALF: u64 = 4296; // PAL mode on an NTSC console: 2147.8 (psx-spx "Timings")
 
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct System {
     pub mem: Memory,
     pub irq: Irq,
