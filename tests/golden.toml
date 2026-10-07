@@ -4,4 +4,14 @@
 # target/golden/); the reviewed PNGs are in docs/screenshots/golden/. `path` is relative to
 # FIG_TESTS_DIR, or to the repository with `in_repo = true` (Fig's own EXEs in tests/roms/bin).
 #
-# None yet: the first goldens come with the display path (M2) and the GPU (M3).
+# Reviewed: hello (M2, 2026-10-07).
+
+# Fig's own hello (tests/roms/hello): a GP0(02h) fill and a LoadImage of the text, no primitives.
+[[program]]
+name = "hello"
+path = "tests/roms/bin/hello.exe"
+in_repo = true
+frames = 60
+shot = [
+    { frame = 60, name = "screen", hash = "b915bf6f035c6221" },
+]

@@ -30,6 +30,49 @@ fn check(rel: &str, frames: u32) {
     assert!(psx.sys.kernel.halted.is_none(), "{rel}: halted: {:?}", psx.sys.kernel.halted);
 }
 
+/// The one exception to the contiguous rule (agreed 2026-10-07): a psx.log
+/// recorded with an older build of its program. From the log's first line to its last, the TTY
+/// must hold the log in order plus exactly the `extra` lines (each once, in any position); any
+/// other line, or any FAIL anywhere, fails.
+fn check_stale_log(rel: &str, frames: u32, extra: &[&str]) {
+    let Some(dir) = fig_test::tests_dir() else {
+        eprintln!("FIG_TESTS_DIR unset: skipping {rel}");
+        return;
+    };
+    let exe = dir.join("ps1-tests").join(rel);
+    let log = exe.with_file_name("psx.log");
+    let want = normalize(&std::fs::read_to_string(&log).unwrap_or_else(|e| panic!("{}: {e}", log.display())), false);
+    let psx = fig_test::run(&exe, frames).unwrap();
+    let got = normalize(psx.tty(), true);
+    let dump = || format!("--- want ---\n{}\n--- got ---\n{}", want.join("\n"), got.join("\n"));
+    assert!(!got.iter().any(|l| l.contains("FAIL")), "{rel}: a FAIL line\n{}", dump());
+    let start = got.iter().position(|l| *l == want[0]).unwrap_or_else(|| panic!("{rel}: no {:?}\n{}", want[0], dump()));
+    let (mut i, mut seen) = (0, Vec::new());
+    for g in &got[start..] {
+        if i == want.len() {
+            break;
+        }
+        if *g == want[i] {
+            i += 1;
+        } else if extra.contains(&g.as_str()) && !seen.contains(g) {
+            seen.push(g.clone());
+        } else {
+            panic!("{rel}: unexpected line {g:?}\n{}", dump());
+        }
+    }
+    assert_eq!(i, want.len(), "{rel}: psx.log not matched\n{}", dump());
+    assert_eq!(seen.len(), extra.len(), "{rel}: extra lines {seen:?}, want exactly {extra:?}\n{}", dump());
+    assert!(psx.sys.kernel.halted.is_none(), "{rel}: halted: {:?}", psx.sys.kernel.halted);
+}
+
+/// otc-test's psx.log predates build-158's binary, which runs two more tests (COMPAT).
+#[test]
+fn dma_otc_test() {
+    let extra = ["pass - testOtcBigTransfer", "pass - testOtcControlBitsAfterTransferWithChopping"];
+    assert_eq!(extra.len(), 2);
+    check_stale_log("dma/otc-test/otc-test.exe", 120, &extra);
+}
+
 #[test]
 fn cpu_cop() {
     check("cpu/cop/cop.exe", 120);
