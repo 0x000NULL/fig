@@ -90,8 +90,8 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 | ps1-tests gpu/vram-to-vram-overlap | PASS | VRAM exact (overlapping copies) |
 | ps1-tests gpu/gp0-e1 | PASS | psx.log (GP1(09h) gating E1 bit 11) |
 | ps1-tests gpu/mask-bit | PASS | psx.log |
-| ps1-tests gpu/transparency | REVIEW | the drawn 320x240 is exact (all four blend modes); every other VRAM pixel differs because the dump is white there, while the program clears all of VRAM to black first (`clearScreen`): the dump was taken from another state. Rule proposed |
-| ps1-tests gpu/lines | REVIEW | exact except the 64 pixels of one polyline segment whose end colour the program never sets (`setRGB2` twice, no `setRGB3`): that colour is whatever was on the stack. Rule proposed |
+| ps1-tests gpu/transparency | PASS | under its rule (agreed 2026-10-07): the drawn 320x240 equals the dump (all four blend modes) and the rest of Fig's VRAM is black. The program clears all of VRAM first (clearScreenColor's four fills, 512x256 three times and 3F1h->400h wide once, all survive GP0(02h)'s size masking; `gpu::tests::fill_masking`), yet the dump is white outside 320x240: it was not taken from this program's state (perhaps an older build whose single 1024x512 clear masked to nothing) |
+| ps1-tests gpu/lines | PASS | under its rule (agreed 2026-10-07): exact except 64 masked pixels, the last segment of each gouraud polyline, whose end colour the program never sets (`setRGB2` twice, no `setRGB3`), so it comes from the stack. The mask is the two 32-pixel diagonals from (150,140) and (210,140), count asserted |
 | ps1-tests gpu/bandwidth | M7 | runs to Done; prints draw timings (Fig's GPU draws in zero time) |
 | ps1-tests gpu/benchmark | M4 | renders the scene like the reference screenshot (text aside: its frame times); interactive, needs the pad |
 | ps1-tests gpu/version-detect | runs | reports GPU version 2 (no reference) |

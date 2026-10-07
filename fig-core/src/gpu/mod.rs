@@ -503,6 +503,33 @@ mod tests {
         assert_eq!(gp0_words(0x4800_0000), None); // polyline
     }
 
+    /// psx-spx "Masking and Rounding for FILL": X steps of 16, width rounded up to 16 within
+    /// 0..400h (3F1h..3FFh become 400h, 400h becomes 0), height masked to 9 bits (512 is 0),
+    /// wrapping at the VRAM edges; no fill when either size is 0.
+    #[test]
+    fn fill_masking() {
+        let fill = |g: &mut Gpu, x: u32, y: u32, w: u32, h: u32| {
+            g.gp0(0x02FF_FFFF);
+            g.gp0(y << 16 | x);
+            g.gp0(h << 16 | w);
+        };
+        let lit = |g: &Gpu| g.vram.iter().filter(|&&p| p != 0).count();
+        let mut g = Gpu::default();
+        fill(&mut g, 0, 0, 1024, 512); // width 400h -> 0, height 200h -> 0
+        assert_eq!(lit(&g), 0);
+        fill(&mut g, 0, 0, 1024, 1);
+        assert_eq!(lit(&g), 0, "width 400h is 0");
+        fill(&mut g, 0, 0, 16, 512);
+        assert_eq!(lit(&g), 0, "height 200h is 0");
+        fill(&mut g, 512 + 5, 3, 0x3F1, 2); // X 512 (low bits dropped), width 400h, wraps
+        assert_eq!(lit(&g), 2 * VRAM_W);
+        assert!(g.vram[3 * VRAM_W..5 * VRAM_W].iter().all(|&p| p == 0x7FFF));
+        let mut g = Gpu::default();
+        fill(&mut g, 0, 510, 1, 4); // width 1 -> 16, rows 510, 511, 0, 1
+        assert_eq!(lit(&g), 64);
+        assert_eq!(g.vram[VRAM_W + 15], 0x7FFF);
+    }
+
     #[test]
     fn fill_upload_download() {
         let mut g = Gpu::default();
