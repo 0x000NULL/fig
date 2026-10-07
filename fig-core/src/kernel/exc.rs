@@ -15,7 +15,9 @@ pub const E_TIMER2: u32 = 4;
 pub const E_TIMER1: u32 = 5;
 pub const E_TIMER0: u32 = 6;
 pub const E_DEFINT: u32 = 7;
-pub const ELEM_COUNT: u32 = 8;
+/// PadCardIrq (priority 2), enqueued by StartPAD2/StartCARD2.
+pub const E_PADCARD: u32 = 8;
+pub const ELEM_COUNT: u32 = 9;
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
@@ -47,7 +49,7 @@ pub fn current_tcb(sys: &System) -> u32 {
     rd32(sys, PCB)
 }
 
-fn element_addr(k: u32) -> u32 {
+pub fn element_addr(k: u32) -> u32 {
     0x8000_0000 | (ELEMENTS + k * 0x10)
 }
 
@@ -268,6 +270,7 @@ pub fn element(sys: &mut System, cpu: &mut Cpu, k: u32) -> Flow {
             // Handed to the first Deliver (which ignores it) or, with nothing pending, the tail.
             Flow::Value(0)
         }
+        E_PADCARD => Flow::Value(super::pad::element(sys)),
         _ => Flow::Value(0), // CD-ROM handlers: M4
     }
 }

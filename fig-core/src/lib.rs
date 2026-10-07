@@ -15,6 +15,7 @@ pub mod exe;
 pub mod gpu;
 pub mod irq;
 pub mod kernel;
+pub mod sio;
 pub mod system;
 pub mod timers;
 
@@ -37,9 +38,6 @@ pub struct Psx {
     pub boot: Option<BootInfo>,
     /// Frames run since power-on.
     pub frame: u64,
-    /// Pad 1's held buttons, active-high, in the controller's bit order (SELECT = bit 0 ..
-    /// SQUARE = bit 15). SIO0 reads it from M4.
-    pub pad: u16,
 }
 
 impl Default for Psx {
@@ -50,7 +48,7 @@ impl Default for Psx {
 
 impl Psx {
     pub fn new() -> Psx {
-        Psx { cpu: Cpu::default(), sys: System::new(), boot: None, frame: 0, pad: 0 }
+        Psx { cpu: Cpu::default(), sys: System::new(), boot: None, frame: 0 }
     }
 
     /// Direct-boots a bare PS-X EXE (no disc).
@@ -86,9 +84,11 @@ impl Psx {
         self.sys.now
     }
 
-    /// Sets pad 1's held buttons (see [`Psx::pad`]).
+    /// Sets pad 1's held buttons: active-high, in the controller's bit order (SELECT = bit 0,
+    /// L3, R3, START, UP, RIGHT, DOWN, LEFT, L2, R2, L1, R1, TRIANGLE, CIRCLE, CROSS,
+    /// SQUARE = bit 15; see [`sio::Pad`]).
     pub fn set_buttons(&mut self, held: u16) {
-        self.pad = held;
+        self.sys.sio0.pads[0].buttons = held;
     }
 
     /// The displayed picture's size.

@@ -13,6 +13,7 @@ use crate::dma::{self, Dma};
 use crate::gpu::Gpu;
 use crate::irq::{self, Irq};
 use crate::kernel::Kernel;
+use crate::sio::{self, Sio0};
 use crate::timers::Timers;
 
 /// Video lines per NTSC frame, and CPU cycles per line in units of 1/2 cycle (2152.5).
@@ -29,6 +30,8 @@ pub struct System {
     pub gpu: Gpu,
     /// The CD-ROM controller, with the inserted disc.
     pub cdrom: Cdrom,
+    /// The controller ports: pads and memory cards.
+    pub sio0: Sio0,
     /// SPU registers as plain storage until M6 (1F801C00h-1F801FFFh, halfwords).
     pub spu_regs: Vec<u16>,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
@@ -64,6 +67,7 @@ impl System {
             dma: Dma::default(),
             gpu: Gpu::default(),
             cdrom: Cdrom::new(),
+            sio0: Sio0::new(),
             spu_regs: vec![0; 0x200],
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
@@ -107,7 +111,7 @@ impl System {
         if !self.in_hblank {
             e = e.min(self.hblank_start());
         }
-        e.min(self.timers.next_event()).min(self.cdrom.next_event())
+        e.min(self.timers.next_event()).min(self.cdrom.next_event()).min(self.sio0.next_event())
     }
 
     fn run_events(&mut self) {
@@ -131,6 +135,9 @@ impl System {
         self.timers.catch_up(self.now, &mut self.irq);
         if self.now >= self.cdrom.next_event() {
             self.cdrom.run(self.now, &mut self.irq);
+        }
+        if self.now >= self.sio0.next_event() {
+            self.sio0.run(self.now, &mut self.irq);
         }
         self.next_event = self.compute_next_event();
     }
@@ -189,7 +196,12 @@ impl System {
         let off = phys - 0x1F80_1000;
         match off {
             0x000..=0x023 => self.memctrl[(off / 4) as usize],
-            0x040..=0x05F => 0, // SIO0/SIO1: M4
+            0x040..=0x043 => self.sio0.read(0),
+            0x044..=0x047 => self.sio0.read(4),
+            0x048..=0x04B => self.sio0.read(8) | self.sio0.read(0xA) << 16,
+            0x04C..=0x04F => self.sio0.read(0xE) << 16,
+            0x054..=0x057 => sio::SIO1_STAT,
+            0x050..=0x05F => 0,
             0x060..=0x063 => self.ram_size,
             0x070..=0x073 => self.irq.stat,
             0x074..=0x077 => self.irq.mask,
@@ -220,6 +232,10 @@ impl System {
         let word = v << lane;
         match off & !3 {
             o @ 0x000..=0x020 => self.memctrl[(o / 4) as usize] = word,
+            0x040..=0x04C => {
+                self.sio0.write(phys - 0x1F80_1040, v, self.now);
+                self.reschedule();
+            }
             0x060 => self.ram_size = word,
             0x070 => self.irq.ack(word),
             0x074 => self.irq.set_mask(word),

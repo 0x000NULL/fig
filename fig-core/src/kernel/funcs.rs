@@ -427,9 +427,21 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
         }
         // A(72h) _96_remove: psx-spx, "does NOT work due to SysDeqIntRP bug".
         (0, 0x72) | (0, 0x56) => 0,
-        (1, 0x12) | (1, 0x13) | (1, 0x14) | (1, 0x15) | (1, 0x4A) | (1, 0x4B) | (1, 0x4C) => {
-            // Pad and card setup: M4. Accept and report success so programs carry on.
-            missing(sys, table, n);
+        (1, 0x12) => super::pad::init(sys, a0, a1, a2, a3),
+        (1, 0x13) => super::pad::start(sys),
+        (1, 0x14) => super::pad::stop(sys),
+        (1, 0x15) => super::pad::init_old(sys, a0, a1),
+        (1, 0x16) => super::pad::dr(sys),
+        (1, 0x4A) | (1, 0x4B) | (1, 0x4C) => {
+            // Card setup: InitCARD2's pad_enable, StartCARD2 / StopCARD2 (the card I/O itself
+            // comes with the bu: device).
+            match n {
+                0x4A => sys.kernel.pad.enabled = a0 != 0,
+                0x4B => {
+                    super::pad::start(sys);
+                }
+                _ => {}
+            }
             1
         }
         (1, 0x5B) => {

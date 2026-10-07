@@ -17,6 +17,7 @@
 mod exc;
 mod file;
 mod funcs;
+mod pad;
 mod printf;
 
 use crate::cnf::SystemCnf;
@@ -163,6 +164,8 @@ pub struct Kernel {
     pub files: Vec<Option<file::OpenFile>>,
     /// Notes already logged once.
     pub noted: Vec<String>,
+    /// The pad driver (`pad.rs`).
+    pub pad: pad::PadState,
 }
 
 // ---- guest memory helpers --------------------------------------------------------------------

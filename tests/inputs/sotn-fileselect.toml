@@ -1,0 +1,10 @@
+# SotN: START on the title, then CROSS on "File select".
+[[step]]
+at = 1210
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 1600
+buttons = ["CROSS"]
+frames = 6

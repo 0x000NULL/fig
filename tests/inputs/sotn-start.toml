@@ -1,0 +1,5 @@
+# SotN: press START on the title screen.
+[[step]]
+at = 1210
+buttons = ["START"]
+frames = 6
