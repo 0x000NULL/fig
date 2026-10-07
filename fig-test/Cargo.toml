@@ -1,0 +1,27 @@
+[package]
+name = "fig-test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Fig's headless harness for fig-core: boot a disc or EXE, run N frames, hash and dump the picture, check test programs, run the R3000 SingleStepTests."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "fig-test"
+path = "src/main.rs"
+
+[dependencies]
+fig-core = { path = "../fig-core", features = ["savestate"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+sha1_smol = "1"

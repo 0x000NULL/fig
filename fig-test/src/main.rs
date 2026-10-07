@@ -1,0 +1,88 @@
+//! `fig-test`: boot a disc or EXE headless, print what booted, hash or dump the picture.
+//! Exit status: 0 pass, 1 a check failed (`--expect`), 2 error (bad image, I/O).
+
+use clap::Parser;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Parser)]
+#[command(about = "Fig's headless test harness")]
+struct Args {
+    /// A disc image (.cue, .iso, .bin) or a PS-X EXE.
+    image: PathBuf,
+    /// Print the boot line and exit.
+    #[arg(long)]
+    boot: bool,
+    /// Frames to run.
+    #[arg(long, default_value_t = 60)]
+    frames: u32,
+    /// Write the final picture as a PNG.
+    #[arg(long)]
+    png: Option<PathBuf>,
+    /// Input script (TOML, see `fig_test::InputScript`).
+    #[arg(long)]
+    input: Option<PathBuf>,
+    /// Also write `<png stem>-<frame>.png` at these frames.
+    #[arg(long, value_delimiter = ',')]
+    shots: Vec<u32>,
+    /// Expected frame hash (16 hex digits); a mismatch exits 1.
+    #[arg(long)]
+    expect: Option<String>,
+}
+
+fn run(args: &Args) -> anyhow::Result<bool> {
+    let mut psx = fig_test::open(&args.image)?;
+    println!("{}", fig_test::boot_line(&args.image, &psx));
+    if args.boot {
+        return Ok(true);
+    }
+    let script = match &args.input {
+        Some(p) => fig_test::InputScript::load(p)?,
+        None => fig_test::InputScript::default(),
+    };
+    let start = std::time::Instant::now();
+    let mut shot_err = None;
+    fig_test::run_with_input(&mut psx, &script, args.frames, |f, p| {
+        if args.shots.contains(&f) {
+            if let Some(base) = &args.png {
+                let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+                let path = base.with_file_name(format!("{stem}-{f}.png"));
+                if let Err(e) = fig_test::write_png(p, &path) {
+                    shot_err.get_or_insert(e);
+                }
+            }
+            println!("shot {f}: {:016x}", fig_test::frame_hash(p));
+        }
+    })?;
+    if let Some(e) = shot_err {
+        return Err(e);
+    }
+    let dt = start.elapsed().as_secs_f64();
+    if let Some(p) = &args.png {
+        fig_test::write_png(&psx, p)?;
+    }
+    let hash = format!("{:016x}", fig_test::frame_hash(&psx));
+    println!("frames={} hash={hash} pc={:08x} ({:.1} fps)", args.frames, psx.cpu.pc, args.frames as f64 / dt.max(1e-9));
+    Ok(match &args.expect {
+        Some(want) => {
+            let ok = want.eq_ignore_ascii_case(&hash);
+            if !ok {
+                println!("FAIL: expected {want}");
+            }
+            ok
+        }
+        None => true,
+    })
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    match run(&args) {
+        Ok(true) => ExitCode::from(0),
+        Ok(false) => ExitCode::from(1),
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::from(2)
+        }
+    }
+}

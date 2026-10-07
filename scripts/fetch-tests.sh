@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fetch the public PS1 test programs into a tests directory (CI; scripts/fetch-tests.ps1 is the
+# Windows twin, with the same pins). Needs curl, sha256sum, unzip.
+#   sh scripts/fetch-tests.sh <tests dir>
+#
+# - JaCzekanski/ps1-tests (MIT) release build-158 (2021-04-22): tests.zip, SHA-256 pinned, into
+#   <tests dir>/ps1-tests. Its prebuilt diffvram tools are not unpacked (never run).
+set -eu
+DIR="$1"
+mkdir -p "$DIR"
+PS1_TESTS_URL=https://github.com/JaCzekanski/ps1-tests/releases/download/build-158/tests.zip
+PS1_TESTS_SHA=5de0e82854c1a511697a7ade381c2d778ec4b2fff4a7d7ac79e8098c35eb859b
+
+if [ -f "$DIR/ps1-tests/.fig-pin" ] && [ "$(cat "$DIR/ps1-tests/.fig-pin")" = "$PS1_TESTS_SHA" ]; then
+    echo "ps1-tests: cached"
+else
+    tmp="$(mktemp -d)"
+    curl -fsSL --retry 3 -o "$tmp/tests.zip" "$PS1_TESTS_URL"
+    echo "$PS1_TESTS_SHA  $tmp/tests.zip" | sha256sum -c --quiet - || { echo "ps1-tests: checksum mismatch" >&2; exit 1; }
+    rm -rf "$DIR/ps1-tests"
+    mkdir -p "$DIR/ps1-tests"
+    unzip -q "$tmp/tests.zip" -d "$DIR/ps1-tests"
+    rm -rf "$DIR/ps1-tests/tools" "$tmp"
+    echo "$PS1_TESTS_SHA" > "$DIR/ps1-tests/.fig-pin"
+    echo "ps1-tests: build-158"
+fi

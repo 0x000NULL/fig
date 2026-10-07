@@ -1,0 +1,51 @@
+# Commercial-title checkpoints, run by fig-test/tests/compat.rs from FIG_ROMS (read only;
+# skipped when unset). Every file of a disc is sha1-checked against FIG_ROMS/MANIFEST first.
+# `boot` pins what direct boot loads (SYSTEM.CNF's boot file and the entry PC, from M0).
+# Shots are xxh3 frame hashes after scripted input, pinned only after a reviewer has
+# reviewed the PNGs; the PNGs are never committed (game art). FIG_COMPAT_RECORD=1 writes them to
+# target/compat/. `pending = "Mn: ..."` marks a shot to re-review at that milestone's exit.
+
+[[title]]
+name = "sotn"
+cue = "Castlevania - Symphony of the Night (USA)/Castlevania - Symphony of the Night (USA).cue"
+boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
+
+[[title]]
+name = "crash"
+cue = "Crash Bandicoot (USA)/Crash Bandicoot (USA).cue"
+boot = { path = "SCUS_949.00;1", pc = "8003e018" }
+
+[[title]]
+name = "spyro"
+cue = "Spyro the Dragon (USA)/Spyro the Dragon (USA).cue"
+boot = { path = "SCUS_942.28;1", pc = "8005b8e0" }
+
+[[title]]
+name = "ff7-disc1"
+cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue"
+boot = { path = "SCUS_941.63;1", pc = "800110c0" }
+
+[[title]]
+name = "ff7-disc2"
+cue = "Final Fantasy VII (USA) (Disc 2)/Final Fantasy VII (USA) (Disc 2).cue"
+boot = { path = "SCUS_941.64;1", pc = "800110c0" }
+
+[[title]]
+name = "ff7-disc3"
+cue = "Final Fantasy VII (USA) (Disc 3)/Final Fantasy VII (USA) (Disc 3).cue"
+boot = { path = "SCUS_941.65;1", pc = "800110c0" }
+
+[[title]]
+name = "mgs-disc1"
+cue = "Metal Gear Solid (USA) (Disc 1) (v1.1)/Metal Gear Solid (USA) (Disc 1) (v1.1).cue"
+boot = { path = "slus_005.94;1", pc = "8009b9b0" }
+
+[[title]]
+name = "mgs-disc2"
+cue = "Metal Gear Solid (USA) (Disc 2) (v1.1)/Metal Gear Solid (USA) (Disc 2) (v1.1).cue"
+boot = { path = "slus_007.76;1", pc = "8009b9b0" }
+
+[[title]]
+name = "tekken3"
+cue = "Tekken 3 (USA)/Tekken 3 (USA).cue"
+boot = { path = "TEKKEN3\\SLUS_004.02;1", pc = "80079c70" }

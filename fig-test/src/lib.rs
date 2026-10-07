@@ -1,0 +1,270 @@
+//! Fig's test harness library: opening discs and EXEs, running, hashing and dumping the picture,
+//! for the headless runner, the `fig-test` CLI and the integration tests.
+
+use fig_core::Psx;
+use fig_core::disc::{Disc, FileSource, cue};
+use std::path::{Path, PathBuf};
+
+/// A directory from env var `var`, relative paths taken from the workspace root. `None` when
+/// unset (tests skip), unless `FIG_TESTS_REQUIRED=1`, which makes a missing test directory a
+/// failure (CI sets it). `FIG_ROMS` (commercial discs) is never required.
+fn env_dir(var: &str, required: bool) -> Option<PathBuf> {
+    match std::env::var_os(var) {
+        Some(d) => {
+            let p = PathBuf::from(d);
+            Some(if p.is_relative() { Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p) } else { p })
+        }
+        None => {
+            if required && std::env::var("FIG_TESTS_REQUIRED").as_deref() == Ok("1") {
+                panic!("{var} is unset and FIG_TESTS_REQUIRED=1");
+            }
+            None
+        }
+    }
+}
+
+/// The test-program directory (`FIG_TESTS_DIR`, filled by `scripts/fetch-tests.ps1`).
+pub fn tests_dir() -> Option<PathBuf> {
+    env_dir("FIG_TESTS_DIR", true)
+}
+
+/// The commercial disc directory (`FIG_ROMS`). Read only: never write files beside the discs.
+pub fn roms_dir() -> Option<PathBuf> {
+    env_dir("FIG_ROMS", false)
+}
+
+/// Finds `name` in `dir`, falling back to a case-insensitive match (cue sheets written on
+/// Windows often disagree with the files' case).
+fn find_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    let p = dir.join(name);
+    if p.exists() {
+        return Ok(p);
+    }
+    let base = Path::new(name).file_name().unwrap_or_default().to_string_lossy().to_string();
+    let parent = dir.join(Path::new(name).parent().unwrap_or(Path::new("")));
+    for e in std::fs::read_dir(&parent)? {
+        let e = e?;
+        if e.file_name().to_string_lossy().eq_ignore_ascii_case(&base) {
+            return Ok(e.path());
+        }
+    }
+    anyhow::bail!("{}: not found (named by the cue sheet)", p.display())
+}
+
+/// Opens a disc image: `.cue` (with its `.bin` files), `.iso`, or a lone `.bin` (read as one
+/// Mode2/2352 data track).
+pub fn open_disc(path: &Path) -> anyhow::Result<Disc> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ctx = |e: fig_core::disc::DiscError| anyhow::anyhow!("{}: {e}", path.display());
+    match ext.as_str() {
+        "cue" => {
+            let dir = path.parent().unwrap_or(Path::new("."));
+            let text = std::fs::read_to_string(path)?;
+            let mut paths = Vec::new();
+            let sheet = cue::parse(&text, |name| {
+                let p = find_file(dir, &name.replace('\\', "/")).map_err(|e| fig_core::disc::DiscError::Io(e.to_string()))?;
+                let len = std::fs::metadata(&p).map_err(|e| fig_core::disc::DiscError::Io(e.to_string()))?.len();
+                paths.push(p);
+                Ok(len)
+            })
+            .map_err(ctx)?;
+            let files = paths.iter().map(std::fs::File::open).collect::<Result<Vec<_>, _>>()?;
+            Ok(Disc::new(sheet.tracks, Box::new(FileSource(files))))
+        }
+        "iso" => {
+            let len = std::fs::metadata(path)?.len();
+            Ok(Disc::from_iso(len, Box::new(FileSource(vec![std::fs::File::open(path)?]))))
+        }
+        "bin" | "img" => {
+            let len = std::fs::metadata(path)?.len();
+            let text = "FILE \"x\" BINARY\nTRACK 01 MODE2/2352\nINDEX 01 00:00:00\n";
+            let sheet = cue::parse(text, |_| Ok(len)).map_err(ctx)?;
+            Ok(Disc::new(sheet.tracks, Box::new(FileSource(vec![std::fs::File::open(path)?]))))
+        }
+        _ => anyhow::bail!("{}: not a disc image (.cue, .iso, .bin)", path.display()),
+    }
+}
+
+/// True when `path` names a PS-X EXE (by extension: `.exe`, `.psx`, `.psexe`).
+pub fn is_exe(path: &Path) -> bool {
+    path.extension().is_some_and(|e| ["exe", "psx", "psexe"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Opens and direct-boots a disc image or a bare PS-X EXE.
+pub fn open(path: &Path) -> anyhow::Result<Psx> {
+    let mut psx = Psx::new();
+    if is_exe(path) {
+        let bytes = std::fs::read(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        psx.boot_exe(&bytes).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    } else {
+        let disc = open_disc(path)?;
+        psx.boot_disc(disc).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    }
+    Ok(psx)
+}
+
+/// Opens a disc or EXE and runs it for `frames` frames with no input.
+pub fn run(path: &Path, frames: u32) -> anyhow::Result<Psx> {
+    let mut psx = open(path)?;
+    for _ in 0..frames {
+        psx.run_frame();
+    }
+    Ok(psx)
+}
+
+/// The displayed picture: width, height, RGBA8.
+pub fn picture(psx: &Psx) -> (u32, u32, Vec<u8>) {
+    let (w, h) = psx.display_size();
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    psx.display_rgba(&mut px);
+    (w, h, px)
+}
+
+/// xxh3-64 of the displayed picture (width and height as u32 LE, then RGBA8 rows), the
+/// golden-file hash.
+pub fn frame_hash(psx: &Psx) -> u64 {
+    let (w, h, px) = picture(psx);
+    let mut bytes = Vec::with_capacity(8 + px.len());
+    bytes.extend_from_slice(&w.to_le_bytes());
+    bytes.extend_from_slice(&h.to_le_bytes());
+    bytes.extend_from_slice(&px);
+    xxhash_rust::xxh3::xxh3_64(&bytes)
+}
+
+/// Writes the displayed picture as an RGB PNG at its native size.
+pub fn write_png(psx: &Psx, path: &Path) -> anyhow::Result<()> {
+    let (w, h, px) = picture(psx);
+    let rgb: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let mut enc = png::Encoder::new(file, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&rgb)?;
+    Ok(())
+}
+
+/// The line `fig-test` prints about what it booted.
+pub fn boot_line(path: &Path, psx: &Psx) -> String {
+    let Some(b) = &psx.boot else { return format!("{}\tnot booted", path.display()) };
+    let h = &b.header;
+    let e = &b.entry;
+    let cnf = b
+        .cnf
+        .as_ref()
+        .map(|c| format!("\tboot={}\ttcb={}\tevent={:#x}\tstack={:08x}", c.boot, c.tcb, c.event, c.stack))
+        .unwrap_or_default();
+    format!(
+        "{}\tpc={:08x}\tgp={:08x}\tsp={:08x}\ttext={:08x}+{:x}\tbss={:08x}+{:x}\t{:?}{cnf}",
+        path.display(),
+        e.pc,
+        e.gp,
+        e.sp,
+        h.t_addr,
+        h.t_size,
+        h.b_addr,
+        h.b_size,
+        h.marker
+    )
+}
+
+/// An input script: buttons held from frame `at` (0-based, the frame they are held during) for
+/// `frames` frames. With `every = N` the step repeats every N frames until frame `until`
+/// (exclusive), e.g. a tap that keeps advancing dialogue.
+///
+/// ```toml
+/// [[step]]
+/// at = 300
+/// buttons = ["START"]
+/// frames = 4
+/// ```
+#[derive(serde::Deserialize, Default, Clone)]
+pub struct InputScript {
+    #[serde(default)]
+    pub step: Vec<Step>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+pub struct Step {
+    pub at: u32,
+    #[serde(default)]
+    pub buttons: Vec<String>,
+    #[serde(default = "one")]
+    pub frames: u32,
+    /// Repeat every this many frames ...
+    pub every: Option<u32>,
+    /// ... up to this frame (exclusive; required with `every`).
+    pub until: Option<u32>,
+}
+
+impl Step {
+    /// The step is held during `frame`.
+    pub fn covers(&self, frame: u32) -> bool {
+        match (self.every, self.until) {
+            (Some(n), Some(end)) if n > 0 => frame >= self.at && frame < end && (frame - self.at) % n < self.frames,
+            _ => frame >= self.at && frame < self.at + self.frames,
+        }
+    }
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl InputScript {
+    pub fn load(path: &Path) -> anyhow::Result<InputScript> {
+        let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        Ok(toml::from_str(&text)?)
+    }
+
+    /// The pad buttons held during `frame` (see [`button_bit`]).
+    pub fn buttons(&self, frame: u32) -> anyhow::Result<u16> {
+        let mut held = 0;
+        for s in &self.step {
+            if s.covers(frame) {
+                for b in &s.buttons {
+                    held |= button_bit(b).ok_or_else(|| anyhow::anyhow!("unknown button {b}"))?;
+                }
+            }
+        }
+        Ok(held)
+    }
+}
+
+/// The digital pad's 16 buttons in the controller's own bit order (psx-spx "Controllers"):
+/// SELECT L3 R3 START UP RIGHT DOWN LEFT L2 R2 L1 R1 TRIANGLE CIRCLE CROSS SQUARE (bits 0-15).
+/// The mask is active-high here; the pad inverts it on the wire.
+pub fn button_bit(name: &str) -> Option<u16> {
+    const NAMES: [&str; 16] =
+        ["SELECT", "L3", "R3", "START", "UP", "RIGHT", "DOWN", "LEFT", "L2", "R2", "L1", "R1", "TRIANGLE", "CIRCLE", "CROSS", "SQUARE"];
+    let i = NAMES.iter().position(|&n| n.eq_ignore_ascii_case(name))?;
+    Some(1 << i)
+}
+
+/// Runs `frames` frames with an input script, calling `each(frame_number, psx)` after each one
+/// (frame numbers start at 1).
+pub fn run_with_input(psx: &mut Psx, script: &InputScript, frames: u32, mut each: impl FnMut(u32, &mut Psx)) -> anyhow::Result<()> {
+    for f in 0..frames {
+        psx.set_buttons(script.buttons(f)?);
+        psx.run_frame();
+        each(f + 1, psx);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeating_steps() {
+        let s: InputScript = toml::from_str(
+            "[[step]]\nat = 10\nbuttons = [\"cross\"]\nframes = 2\nevery = 5\nuntil = 21\n\
+             [[step]]\nat = 3\nbuttons = [\"START\", \"L2\"]\nframes = 2\n",
+        )
+        .unwrap();
+        let held: Vec<u32> = (0..30).filter(|&f| s.buttons(f).unwrap() != 0).collect();
+        assert_eq!(held, [3, 4, 10, 11, 15, 16, 20]);
+        assert_eq!(s.buttons(3).unwrap(), 1 << 3 | 1 << 8);
+        assert_eq!(s.buttons(10).unwrap(), 1 << 14);
+    }
+}

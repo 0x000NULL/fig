@@ -1,0 +1,17 @@
+[package]
+name = "fig-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Fig's C ABI for the Fruit Basket iOS and Android apps (fruit-basket-ios docs/CORE-ABI.md, prefix fb_fig_; v1.3 drafted at M4). An rlib: each app's one native library links it."
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+fig-core = { path = "../fig-core", features = ["savestate"] }
+
+[dev-dependencies]
+fig-test = { path = "../fig-test" }
