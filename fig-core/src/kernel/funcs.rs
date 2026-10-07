@@ -32,12 +32,19 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
                 b'0'..=b'9' => (c - b'0') as u32,
                 b'a'..=b'z' => (c - b'a' + 10) as u32,
                 b'A'..=b'Z' => (c - b'A' + 10) as u32,
-                _ => 0x0098_9680, // psx-spx: "returns 9999999 (decimal) for other characters"
+                _ => 0x0098_967F, // psx-spx: 9,999,999 for any other 7-bit character
             }
         }
-        (0, 0x0C) | (0, 0x0D) => strtol(sys, a0, a1, a2, n == 0x0D),
+        (0, 0x0C) | (0, 0x0D) => strtol(sys, a0, a1, a2, n == 0x0D, false),
         (0, 0x0E) | (0, 0x0F) => (a0 as i32).unsigned_abs(),
-        (0, 0x10) | (0, 0x11) => strtol(sys, a0, 0, 10, true),
+        (0, 0x10) | (0, 0x11) => strtol(sys, a0, 0, 10, true, true),
+        (0, 0x12) => {
+            // atob: strtol(src, end, 10) with the two results exchanged.
+            let tmp = 0x8000_0000 | (EXIT_STRUCT + 0x34);
+            let v = strtol(sys, a0, tmp, 10, true, false);
+            wr32(sys, a1, v);
+            rd32(sys, tmp)
+        }
         (0, 0x13) => {
             // setjmp(buf)
             let regs = [cpu.r[reg::RA], cpu.r[reg::SP], cpu.r[reg::FP]];
@@ -414,10 +421,15 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
         }
         // A(72h) _96_remove: psx-spx, "does NOT work due to SysDeqIntRP bug".
         (0, 0x72) | (0, 0x56) => 0,
-        (1, 0x12) | (1, 0x13) | (1, 0x14) | (1, 0x15) | (1, 0x5B) | (1, 0x4A) | (1, 0x4B) | (1, 0x4C) => {
+        (1, 0x12) | (1, 0x13) | (1, 0x14) | (1, 0x15) | (1, 0x4A) | (1, 0x4B) | (1, 0x4C) => {
             // Pad and card setup: M4. Accept and report success so programs carry on.
             missing(sys, table, n);
             1
+        }
+        (1, 0x5B) => {
+            // ChangeClearPAD: stores the flag, returns nothing useful (psx-spx).
+            sys.kernel.clear_pad = a0 != 0;
+            0
         }
         (1, 0x17) => {
             exc::return_from_exception(sys, cpu);
@@ -624,29 +636,42 @@ fn strstr(sys: &System, s: u32, sub: u32) -> u32 {
     0
 }
 
-fn strtol(sys: &System, src: u32, end: u32, base: u32, signed: bool) -> u32 {
+/// strtol / strtoul / atoi (psx-spx "Number/String/Character Conversion"): blanks 09h-0Dh and
+/// 20h skipped; a "-" sign (strtol, atoi; "+" ends the string); the prefixes "0b", "0x" and "o"
+/// override the base (so bases above 11 misread such strings, as on hardware); a base outside
+/// 2..36 means 10; atoi additionally treats a leading "0" as octal. The end address goes to
+/// `end_ptr` when it is nonzero; a null `src` returns 0 and leaves it alone.
+fn strtol(sys: &mut System, src: u32, end_ptr: u32, base: u32, signed: bool, atoi: bool) -> u32 {
+    if src == 0 {
+        return 0;
+    }
     let s = rd_str(sys, src, 0x1000);
+    let at = |i: usize| s.get(i).copied().unwrap_or(0);
     let mut i = 0;
-    while i < s.len() && (s[i] == b' ' || s[i] == b'\t' || s[i] == b'\n') {
+    while matches!(at(i), 0x09..=0x0D | 0x20) {
         i += 1;
     }
     let mut neg = false;
-    if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
-        neg = s[i] == b'-';
+    if signed && at(i) == b'-' {
+        neg = true;
         i += 1;
     }
-    let mut base = base;
-    if (base == 0 || base == 16) && i + 1 < s.len() && s[i] == b'0' && (s[i + 1] | 0x20) == b'x' {
+    let mut base = if (2..=36).contains(&base) { base } else { 10 };
+    if at(i) == b'0' && at(i + 1) | 0x20 == b'b' {
+        base = 2;
+        i += 2;
+    } else if at(i) == b'0' && at(i + 1) | 0x20 == b'x' {
         base = 16;
         i += 2;
-    } else if base == 0 && i < s.len() && s[i] == b'0' {
+    } else if at(i) | 0x20 == b'o' {
         base = 8;
-    } else if base == 0 {
-        base = 10;
+        i += 1;
+    } else if atoi && at(i) == b'0' {
+        base = 8;
     }
     let mut v: u32 = 0;
-    while i < s.len() {
-        let d = match s[i] {
+    loop {
+        let d = match at(i) {
             c @ b'0'..=b'9' => (c - b'0') as u32,
             c @ b'a'..=b'z' => (c - b'a' + 10) as u32,
             c @ b'A'..=b'Z' => (c - b'A' + 10) as u32,
@@ -658,11 +683,10 @@ fn strtol(sys: &System, src: u32, end: u32, base: u32, signed: bool) -> u32 {
         v = v.wrapping_mul(base).wrapping_add(d);
         i += 1;
     }
-    if end != 0 {
-        // The end pointer is written by the caller-provided address.
-        let _ = end;
+    if end_ptr != 0 {
+        wr32(sys, end_ptr, src + i as u32);
     }
-    if neg && signed { v.wrapping_neg() } else { v }
+    if neg { v.wrapping_neg() } else { v }
 }
 
 // ---- heap -----------------------------------------------------------------------------------

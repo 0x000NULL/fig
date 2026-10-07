@@ -223,16 +223,20 @@ impl Gpu {
         s |= (self.display_off as u32) << 23;
         s |= (self.irq as u32) << 24;
         let ready_cmd = !receiving;
+        // WFEP: commands run as they complete, so the FIFO is always empty.
+        let fifo_empty = true;
+        // psx-spx "GPU Status Register": 25 follows the DMA direction (1 FIFO not full, 2 WFEP,
+        // 3 RFFL).
         let dreq = match self.dma_dir {
             0 => false,
-            1 => true, // FIFO never full
-            2 => ready_cmd,
+            1 => true,
+            2 => fifo_empty,
             _ => read_ready,
         };
         s |= (dreq as u32) << 25;
         s |= (ready_cmd as u32) << 26;
         s |= (read_ready as u32) << 27;
-        s |= 1 << 28; // FIFO empty: commands run as they complete
+        s |= (fifo_empty as u32) << 28;
         s |= self.dma_dir << 29;
         s |= (self.odd_line as u32) << 31;
         s

@@ -145,6 +145,8 @@ pub struct Kernel {
     /// ChangeClearRCnt flags (timers 0-2, vblank) and SetIrqAutoAck bits.
     pub clear_rcnt: [bool; 4],
     pub auto_ack: u32,
+    /// ChangeClearPAD (B(5Bh)): whether the pad handler acknowledges IRQ0 itself (used at M4).
+    pub clear_pad: bool,
     /// The heap (InitHeap).
     pub heap_start: u32,
     pub heap_end: u32,

@@ -223,6 +223,8 @@ impl System {
             0x814 => {
                 self.gpu.gp1(v);
                 self.reschedule();
+                // GP1(04h) can raise the GPU's DREQ under a waiting SyncMode 0 transfer.
+                self.try_dma(dma::GPU);
             }
             o @ 0xC00..=0xFFC => {
                 let i = ((o - 0xC00) / 2) as usize;
@@ -246,8 +248,10 @@ impl System {
         if !c.busy() || !self.dma.enabled(n) {
             return;
         }
-        // SyncMode 0 waits for the trigger bit (except OTC... which also needs it).
-        if c.sync_mode() == 0 && c.chcr & (1 << 28) == 0 {
+        // SyncMode 0 starts on bit 28 (forced) or else on the device's DREQ (psx-spx "DMA
+        // Channels"). OTC and the CD-ROM never assert DREQ; the GPU's is GPUSTAT bit 25. MDEC,
+        // SPU and PIO requests come with those devices (M5, M6).
+        if c.sync_mode() == 0 && c.chcr & (1 << 28) == 0 && !self.dreq(n) {
             return;
         }
         let words = match c.sync_mode() {
@@ -266,6 +270,14 @@ impl System {
         self.advance((words * per_word + words / 16).max(1));
         if self.dma.complete(n) {
             self.irq.raise(irq::DMA);
+        }
+    }
+
+    /// Whether channel `n`'s device is requesting a transfer.
+    fn dreq(&self, n: usize) -> bool {
+        match n {
+            dma::GPU => self.gpu.status() & (1 << 25) != 0,
+            _ => false,
         }
     }
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fetch the public PS1 test programs into a tests directory (CI; scripts/fetch-tests.ps1 is the
-# Windows twin, with the same pins). Needs curl, sha256sum, unzip.
+# Windows twin, with the same pins). Needs curl, sha256sum, unzip, and cmake + ninja for the own EXEs.
 #   sh scripts/fetch-tests.sh <tests dir>
 #
 # - JaCzekanski/ps1-tests (MIT) release build-158 (2021-04-22): tests.zip, SHA-256 pinned, into
@@ -37,3 +37,6 @@ if [ "$(git -C "$DIR/r3000" rev-parse -q --verify HEAD 2>/dev/null)" != "$SST" ]
 else
     echo "r3000 SST: cached"
 fi
+
+# Fig's own test EXEs (tests/roms), built with the pinned PSn00bSDK into <tests dir>/fig.
+sh "$(dirname "$0")/build-test-roms.sh" "$DIR"

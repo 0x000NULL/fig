@@ -1,0 +1,3 @@
+fig kernel test
+fmt [   42][42   ][00bee][+7][0XF16][fig][!][ se][10]
+kernel: 80/80 passed
