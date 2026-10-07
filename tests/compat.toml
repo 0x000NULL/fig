@@ -9,8 +9,14 @@
 name = "sotn"
 cue = "Castlevania - Symphony of the Night (USA)/Castlevania - Symphony of the Night (USA).cue"
 boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
-# The title screen with no input (M3, reviewed 2026-10-07).
-shot = [{ frame = 1200, name = "title", hash = "f6772eb03ee69529" }]
+# The Konami logo movie (LOGO15XA.STR, MDEC; M5, reviewed 2026-10-07) and the title screen with
+# no input (M3, reviewed 2026-10-07).
+shot = [
+    { frame = 500, name = "logo-rocks", hash = "cd3b00effbd046dc" },
+    { frame = 700, name = "logo-letters", hash = "7dbb787e0c7a6f1f" },
+    { frame = 850, name = "logo-mark", hash = "d79f25fa36d957a5" },
+    { frame = 1200, name = "title", hash = "f6772eb03ee69529" },
+]
 
 [[title]]
 name = "sotn-save"
