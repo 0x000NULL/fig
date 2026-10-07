@@ -3,6 +3,7 @@
 
 use fig_core::Psx;
 use fig_core::disc::{Disc, FileSource, cue};
+use fig_core::gpu::{VRAM_H, VRAM_W};
 use std::path::{Path, PathBuf};
 
 /// A directory from env var `var`, relative paths taken from the workspace root. `None` when
@@ -141,6 +142,55 @@ pub fn write_png(psx: &Psx, path: &Path) -> anyhow::Result<()> {
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header()?.write_image_data(&rgb)?;
     Ok(())
+}
+
+/// Writes all of VRAM (1024x512) as an RGB PNG, each 5-bit channel as `v << 3` (the format of
+/// ps1-tests' hardware `vram.png` dumps; the mask bit is not shown).
+pub fn write_vram_png(psx: &Psx, path: &Path) -> anyhow::Result<()> {
+    let vram = &psx.sys.gpu.vram;
+    let rgb: Vec<u8> = vram.iter().flat_map(|&p| [(p as u8 & 31) << 3, ((p >> 5) as u8 & 31) << 3, ((p >> 10) as u8 & 31) << 3]).collect();
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let mut enc = png::Encoder::new(file, VRAM_W as u32, VRAM_H as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&rgb)?;
+    Ok(())
+}
+
+/// A hardware VRAM dump (ps1-tests `vram.png`, 1024x512, any PNG colour type) as 15-bit
+/// colours (each channel's top 5 bits).
+pub fn load_vram_png(path: &Path) -> anyhow::Result<Vec<u16>> {
+    let mut dec = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info()?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or_else(|| anyhow::anyhow!("{}: too large", path.display()))?];
+    let info = reader.next_frame(&mut buf)?;
+    anyhow::ensure!(
+        (info.width, info.height) == (VRAM_W as u32, VRAM_H as u32),
+        "{}: {}x{}, want 1024x512",
+        path.display(),
+        info.width,
+        info.height
+    );
+    let ch = info.color_type.samples();
+    anyhow::ensure!(ch >= 3, "{}: not an RGB image", path.display());
+    Ok(buf[..info.buffer_size()]
+        .chunks_exact(ch)
+        .map(|p| (p[0] >> 3) as u16 | ((p[1] >> 3) as u16) << 5 | ((p[2] >> 3) as u16) << 10)
+        .collect())
+}
+
+/// Pixels whose 15-bit colour differs from `want` (the mask bit ignored), as (x, y, got, want).
+pub fn vram_diff(psx: &Psx, want: &[u16]) -> Vec<(usize, usize, u16, u16)> {
+    psx.sys
+        .gpu
+        .vram
+        .iter()
+        .zip(want)
+        .enumerate()
+        .filter(|(_, (g, w))| *g & 0x7FFF != *w & 0x7FFF)
+        .map(|(i, (g, w))| (i % VRAM_W, i / VRAM_W, *g & 0x7FFF, *w & 0x7FFF))
+        .collect()
 }
 
 /// The line `fig-test` prints about what it booted.

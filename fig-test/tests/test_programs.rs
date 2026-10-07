@@ -83,6 +83,16 @@ fn cpu_code_in_io() {
     check("cpu/code-in-io/code-in-io.exe", 120);
 }
 
+#[test]
+fn gpu_gp0_e1() {
+    check("gpu/gp0-e1/gp0-e1.exe", 120);
+}
+
+#[test]
+fn gpu_mask_bit() {
+    check("gpu/mask-bit/mask-bit.exe", 120);
+}
+
 fn roms() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/roms")
 }

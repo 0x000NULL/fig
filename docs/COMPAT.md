@@ -72,6 +72,31 @@ SR is 0 in every case, so it never raises an interrupt.
 prefix), trailing spaces and empty lines are dropped from both texts, and Fig's own `[fig]` notes
 from the TTY; the psx.log lines must then appear in the TTY as one contiguous run, in order.
 
+## GPU (M3)
+
+`fig-test/tests/gpu.rs` runs each program 120 frames and compares all of VRAM (1024x512,
+15-bit; the dumps carry no mask bit) with the hardware dump, pixel for pixel.
+
+| Test | Result | Notes |
+|---|---|---|
+| ps1-tests gpu/triangle | PASS | VRAM exact: gouraud triangles, dithered and not |
+| ps1-tests gpu/quad | PASS | VRAM exact |
+| ps1-tests gpu/rectangles | PASS | VRAM exact |
+| ps1-tests gpu/clipping | PASS | VRAM exact |
+| ps1-tests gpu/uv-interpolation | PASS | VRAM exact |
+| ps1-tests gpu/texture-flip | PASS | VRAM exact (rectangle X/Y flip) |
+| ps1-tests gpu/texture-overflow | PASS | VRAM exact |
+| ps1-tests gpu/clut-cache | PASS | VRAM exact (CLUT cache, GP0(01h) invalidation, 4/8-bit reloads) |
+| ps1-tests gpu/vram-to-vram-overlap | PASS | VRAM exact (overlapping copies) |
+| ps1-tests gpu/gp0-e1 | PASS | psx.log (GP1(09h) gating E1 bit 11) |
+| ps1-tests gpu/mask-bit | PASS | psx.log |
+| ps1-tests gpu/transparency | REVIEW | the drawn 320x240 is exact (all four blend modes); every other VRAM pixel differs because the dump is white there, while the program clears all of VRAM to black first (`clearScreen`): the dump was taken from another state. Rule proposed |
+| ps1-tests gpu/lines | REVIEW | exact except the 64 pixels of one polyline segment whose end colour the program never sets (`setRGB2` twice, no `setRGB3`): that colour is whatever was on the stack. Rule proposed |
+| ps1-tests gpu/bandwidth | M7 | runs to Done; prints draw timings (Fig's GPU draws in zero time) |
+| ps1-tests gpu/benchmark | M4 | renders the scene like the reference screenshot (text aside: its frame times); interactive, needs the pad |
+| ps1-tests gpu/version-detect | runs | reports GPU version 2 (no reference) |
+| ps1-tests gpu/animated-triangle | runs | no reference |
+
 ## Titles
 
 All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pinned in

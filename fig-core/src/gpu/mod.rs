@@ -2,9 +2,11 @@
 //! control, GPUSTAT, GPUREAD and the displayed picture.
 //!
 //! Every GP0 command is parsed with its exact word count (polylines until their terminator), so
-//! the stream stays in step. M2 executes the environment commands, the quick fill and the three
-//! VRAM transfers; polygons, lines and rectangles are consumed and handed to `draw` (M3).
-//! Commands execute as soon as their last word arrives, so the FIFO always reads empty.
+//! the stream stays in step, and executes as soon as its last word arrives (so the FIFO always
+//! reads empty): environment commands, the quick fill, the three VRAM transfers, and polygons,
+//! lines and rectangles through the rasteriser (`raster.rs`).
+
+mod raster;
 
 pub const VRAM_W: usize = 1024;
 pub const VRAM_H: usize = 512;
@@ -52,6 +54,10 @@ pub struct Gpu {
     pub mask_check: bool,
     /// GP0(1Fh) / GP1(02h).
     pub irq: bool,
+    /// The CLUT cache: entries, the VRAM position they came from, and how many were loaded.
+    clut_cache: Vec<u16>,
+    clut_cached: Option<(i32, i32)>,
+    clut_loaded: usize,
     // GP1
     pub display_off: bool,
     pub dma_dir: u32,
@@ -63,11 +69,12 @@ pub struct Gpu {
     pub range_y2: u16,
     /// GP1(08h) bits 0-7.
     pub mode: u32,
+    /// GP1(09h) bit 0: Y addressing past 511 allowed; without it GP0(E1h) bit 11 (TBY2, GPUSTAT
+    /// bit 15) is written as 0. Not touched by GP1(00h).
+    pub vram_2mb: bool,
     /// GPUSTAT bit 31 (and bit 13 in interlace), from the video timing.
     pub odd_line: bool,
     pub field: bool,
-    /// Primitives received but not yet drawn (M3 draws them).
-    pub undrawn: u64,
 }
 
 impl Default for Gpu {
@@ -94,6 +101,9 @@ impl Default for Gpu {
             mask_set: false,
             mask_check: false,
             irq: false,
+            clut_cache: vec![0; 256],
+            clut_cached: None,
+            clut_loaded: 0,
             display_off: true,
             dma_dir: 0,
             display_x: 0,
@@ -103,9 +113,9 @@ impl Default for Gpu {
             range_y1: 0x10,
             range_y2: 0x10 + 240,
             mode: 0,
+            vram_2mb: false,
             odd_line: false,
             field: false,
-            undrawn: 0,
         };
         g.gp1(0);
         g
@@ -284,6 +294,7 @@ impl Gpu {
                 self.range_y2 = ((p >> 10) & 0x3FF) as u16;
             }
             0x08 => self.mode = p & 0xFF,
+            0x09 => self.vram_2mb = p & 1 != 0,
             0x10..=0x1F => {
                 self.read_latch = match p & 0x0F {
                     0x02 => self.tex_window,
@@ -324,7 +335,7 @@ impl Gpu {
                 let vertex_due = !gouraud || self.cmd.len().is_multiple_of(2);
                 if vertex_due && self.cmd.len() >= 3 && w & 0xF000_F000 == 0x5000_5000 {
                     self.state = Gp0State::Command;
-                    self.undrawn += 1;
+                    self.draw_polyline();
                 } else {
                     self.cmd.push(w);
                 }
@@ -382,7 +393,7 @@ impl Gpu {
     fn gp0_env(&mut self, w: u32) {
         let p = w & 0xFF_FFFF;
         match w >> 24 {
-            0xE1 => self.texpage = p & 0x3FFF,
+            0xE1 => self.texpage = p & if self.vram_2mb { 0x3FFF } else { 0x37FF },
             0xE2 => self.tex_window = p & 0xF_FFFF,
             0xE3 => {
                 self.area_x1 = (p & 0x3FF) as u16;
@@ -411,10 +422,14 @@ impl Gpu {
         match op >> 5 {
             0 => match op {
                 0x02 => self.fill(c, self.cmd[1], self.cmd[2]),
+                // GP0(01h): clear the texture cache, which invalidates the CLUT cache too.
+                0x01 => self.clut_cached = None,
                 0x1F => self.irq = true,
                 _ => {}
             },
-            1..=3 => self.undrawn += 1, // M3: polygons, lines, rectangles
+            1 => self.draw_polygon(),
+            2 => self.draw_line(),
+            3 => self.draw_rect(),
             4 => self.copy(self.cmd[1], self.cmd[2], self.cmd[3]),
             5 => {
                 self.xfer_setup(self.cmd[1], self.cmd[2]);
@@ -444,16 +459,22 @@ impl Gpu {
         }
     }
 
-    /// GP0(80h): VRAM to VRAM, honouring the mask settings.
+    /// GP0(80h): VRAM to VRAM, honouring the mask settings. Each row is read whole before it is
+    /// written, rows top to bottom: an overlapping copy to the right comes out intact while one
+    /// downwards repeats rows (observed from ps1-tests gpu/vram-to-vram-overlap's hardware VRAM).
     fn copy(&mut self, src: u32, dst: u32, size: u32) {
         let (sx, sy) = ((src & 0x3FF) as usize, ((src >> 16) & 0x1FF) as usize);
         let (dx, dy) = ((dst & 0x3FF) as usize, ((dst >> 16) & 0x1FF) as usize);
         let w = (((size & 0xFFFF).wrapping_sub(1) & 0x3FF) + 1) as usize;
         let h = ((((size >> 16) & 0xFFFF).wrapping_sub(1) & 0x1FF) + 1) as usize;
+        let mut row = [0u16; VRAM_W];
         for y in 0..h {
-            for x in 0..w {
-                let s = self.vram[(sy + y) % VRAM_H * VRAM_W + (sx + x) % VRAM_W];
-                let d = (dy + y) % VRAM_H * VRAM_W + (dx + x) % VRAM_W;
+            let (srow, drow) = ((sy + y) % VRAM_H * VRAM_W, (dy + y) % VRAM_H * VRAM_W);
+            for (x, r) in row.iter_mut().enumerate().take(w) {
+                *r = self.vram[srow + (sx + x) % VRAM_W];
+            }
+            for (x, &s) in row.iter().enumerate().take(w) {
+                let d = drow + (dx + x) % VRAM_W;
                 if !(self.mask_check && self.vram[d] & 0x8000 != 0) {
                     self.vram[d] = s | (self.mask_set as u16) << 15;
                 }

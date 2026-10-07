@@ -34,6 +34,12 @@ struct Args {
     /// Log every kernel call to the TTY.
     #[arg(long)]
     trace_kernel: bool,
+    /// Write all of VRAM (1024x512) as a PNG at the end.
+    #[arg(long)]
+    vram: Option<PathBuf>,
+    /// Compare VRAM at the end with a hardware dump (ps1-tests vram.png); differences exit 1.
+    #[arg(long)]
+    vram_ref: Option<PathBuf>,
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
@@ -75,18 +81,31 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     if let Some(h) = &psx.sys.kernel.halted {
         println!("halted: {h}");
     }
+    if let Some(p) = &args.vram {
+        fig_test::write_vram_png(&psx, p)?;
+    }
+    let mut vram_ok = true;
+    if let Some(r) = &args.vram_ref {
+        let diff = fig_test::vram_diff(&psx, &fig_test::load_vram_png(r)?);
+        println!("vram: {} pixels differ from {}", diff.len(), r.display());
+        for (x, y, got, want) in diff.iter().take(12) {
+            println!("  ({x},{y}): {got:04x}, want {want:04x}");
+        }
+        vram_ok = diff.is_empty();
+    }
     let hash = format!("{:016x}", fig_test::frame_hash(&psx));
     println!("frames={} hash={hash} pc={:08x} ({:.1} fps)", args.frames, psx.cpu.pc, args.frames as f64 / dt.max(1e-9));
-    Ok(match &args.expect {
-        Some(want) => {
-            let ok = want.eq_ignore_ascii_case(&hash);
-            if !ok {
-                println!("FAIL: expected {want}");
+    Ok(vram_ok
+        && match &args.expect {
+            Some(want) => {
+                let ok = want.eq_ignore_ascii_case(&hash);
+                if !ok {
+                    println!("FAIL: expected {want}");
+                }
+                ok
             }
-            ok
-        }
-        None => true,
-    })
+            None => true,
+        })
 }
 
 fn main() -> ExitCode {
