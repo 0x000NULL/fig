@@ -481,9 +481,18 @@ dependencies = [
  "basket-app",
  "basket-build",
  "basket-ui",
+ "chrono",
  "clap",
+ "dirs",
  "fig-core",
  "fig-test",
+ "gilrs",
+ "minifb",
+ "png",
+ "serde",
+ "tiny-skia",
+ "toml",
+ "windows-sys",
 ]
 
 [[package]]

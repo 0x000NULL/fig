@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "Fig, the desktop player for fig-core: one picture, library, audio, input, bench (on the fruit-basket crates)."
+description = "Fig, the desktop player for fig-core: one picture, library, memory cards, input, bench (pure Rust: minifb + cpal + gilrs, on the fruit-basket crates)."
 
 [[bin]]
 name = "fig"
@@ -17,7 +17,18 @@ basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0" 
 fig-core = { path = "../fig-core", features = ["savestate"] }
 fig-test = { path = "../fig-test" }
 anyhow = "1"
+chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
+minifb = "0.29"
+gilrs = "0.11"
+tiny-skia = "0.12"
+dirs = "7"
+toml = "1"
+serde = { version = "1", features = ["derive"] }
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0", features = ["testing"] }

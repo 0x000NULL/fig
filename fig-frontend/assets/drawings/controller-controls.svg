@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="504" height="300" viewBox="0 0 504 300" fill="none" stroke="#1A1A1A" stroke-width="1.5">
+  <!-- Settings > Controls: the PlayStation's digital pad, drawn like a manual (no logos, no
+       marks). Leader lines end at x=126 (left callouts, right-aligned keycaps end there) and
+       x=378 (right callouts start there). Callout rows, top y of each 22px keycap row: left
+       L2 20, L1 56, Control Pad 124 (label) / 146 (keys); right R2 20, R1 56, TRIANGLE 92,
+       CIRCLE 128, CROSS 164, SQUARE 200, START 236, SELECT 272. Red dots mark the button each
+       leader points at. -->
+  <rect x="150" y="30" width="64" height="10" rx="4" fill="#E7E0CF"/>
+  <rect x="290" y="30" width="64" height="10" rx="4" fill="#E7E0CF"/>
+  <rect x="146" y="42" width="72" height="12" rx="5" fill="#F4EFE3"/>
+  <rect x="286" y="42" width="72" height="12" rx="5" fill="#F4EFE3"/>
+  <path d="M180 58C220 54 284 54 324 58C352 56 364 72 366 100C370 140 372 190 360 220C350 240 330 238 322 222C314 206 306 196 290 194L214 194C198 196 190 206 182 222C174 238 154 240 144 220C132 190 134 140 138 100C140 72 152 56 180 58Z" fill="#F4EFE3"/>
+  <path d="M172 96h12v10h10v12h-10v10h-12v-10h-10v-12h10z" fill="#E7E0CF"/>
+  <circle cx="326" cy="96" r="8"/><path d="M326 91.5L330.5 99L321.5 99Z" stroke-width="1.2"/>
+  <circle cx="342" cy="112" r="8"/><circle cx="342" cy="112" r="4" stroke-width="1.2"/>
+  <circle cx="326" cy="128" r="8"/><path d="M322.5 124.5L329.5 131.5M329.5 124.5L322.5 131.5" stroke-width="1.2"/>
+  <circle cx="310" cy="112" r="8"/><rect x="306.5" y="108.5" width="7" height="7" stroke-width="1.2"/>
+  <rect x="226" y="121" width="18" height="7" rx="3.5"/>
+  <path d="M258 121L272 121L276 124.5L272 128L258 128Z"/>
+  <g stroke-width="1">
+    <path d="M168 35 L126 31"/><path d="M164 48 L126 67"/><path d="M166 114 L126 157"/>
+    <path d="M336 35 L378 31"/><path d="M340 48 L378 67"/><path d="M333 94 L378 103"/>
+    <path d="M350 112 L378 139"/><path d="M332 133 L378 175"/><path d="M307 119 L378 211"/>
+    <path d="M273 126 L378 247"/><path d="M240 127 L378 283"/>
+  </g>
+  <g fill="#C8322A" stroke="none">
+    <circle cx="168" cy="35" r="2.6"/><circle cx="164" cy="48" r="2.6"/><circle cx="166" cy="114" r="2.6"/>
+    <circle cx="336" cy="35" r="2.6"/><circle cx="340" cy="48" r="2.6"/><circle cx="333" cy="94" r="2.6"/>
+    <circle cx="350" cy="112" r="2.6"/><circle cx="332" cy="133" r="2.6"/><circle cx="307" cy="119" r="2.6"/>
+    <circle cx="273" cy="126" r="2.6"/><circle cx="240" cy="127" r="2.6"/>
+  </g>
+</svg>
