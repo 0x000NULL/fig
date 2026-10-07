@@ -270,7 +270,14 @@ pub fn element(sys: &mut System, cpu: &mut Cpu, k: u32) -> Flow {
             // Handed to the first Deliver (which ignores it) or, with nothing pending, the tail.
             Flow::Value(0)
         }
-        E_PADCARD => Flow::Value(super::pad::element(sys)),
+        E_PADCARD => {
+            let vblank = pending & (1 << irq::VBLANK) != 0;
+            let v = super::pad::element(sys);
+            if vblank {
+                super::card::complete(sys);
+            }
+            Flow::Value(v)
+        }
         _ => Flow::Value(0), // CD-ROM handlers: M4
     }
 }

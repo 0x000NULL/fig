@@ -111,6 +111,28 @@ pub fn formatted() -> Vec<u8> {
 }
 
 impl Card {
+    /// A card with `data` as its contents (a frontend's saved image); short images are padded
+    /// with FFh. The FLAG reads as a newly inserted card.
+    pub fn with_data(data: &[u8]) -> Card {
+        let mut d = data[..data.len().min(CARD_SIZE)].to_vec();
+        d.resize(CARD_SIZE, 0xFF);
+        Card { data: d, ..Card::default() }
+    }
+
+    /// FLAG bit 3: no write since the card was inserted (cleared by the first good write).
+    pub fn changed(&self) -> bool {
+        self.flag & 0x08 != 0
+    }
+
+    /// One 128-byte sector, as the card's write command stores it (the kernel's card driver).
+    pub fn write_sector(&mut self, sector: usize, src: &[u8]) {
+        if sector < 0x400 {
+            self.data[sector * 128..sector * 128 + 128].copy_from_slice(&src[..128]);
+            self.dirty = true;
+            self.flag &= !0x08;
+        }
+    }
+
     /// The reply to byte `n` (after the address byte), given the byte sent; and whether /ACK
     /// follows (more bytes wanted).
     fn exchange(&mut self, n: usize, v: u8) -> (u8, bool) {

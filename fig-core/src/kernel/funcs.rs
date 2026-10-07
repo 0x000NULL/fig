@@ -29,7 +29,7 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
         (0, 0x00) | (1, 0x32) => super::file::open(sys, a0, a1),
         (0, 0x01) | (1, 0x33) => super::file::lseek(sys, a0, a1, a2),
         (0, 0x02) | (1, 0x34) => super::file::read(sys, a0, a1, a2),
-        (0, 0x03) | (1, 0x35) => 0, // write: the CD-ROM returns 0; memory cards M4
+        (0, 0x03) | (1, 0x35) => super::file::write(sys, a0, a1, a2),
         (0, 0x04) | (1, 0x36) => super::file::close(sys, a0),
         (0, 0x0A) => {
             // todigit
@@ -444,6 +444,42 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
             }
             1
         }
+        // Memory cards (card.rs).
+        (0, 0x55) | (0, 0x70) => super::card::bu_init(sys),
+        (0, 0xAB) | (1, 0x4D) => super::card::info(sys, a0),
+        (0, 0xAC) => super::card::load(sys, a0),
+        (0, 0xAD) => super::card::set_auto(sys, a0),
+        (0, 0xAF) => super::card::write_test(sys, a0),
+        (0, 0xA7..=0xAA) | (0, 0xAE) => 0, // bufs_cb_0..4: the driver's own callbacks
+        (1, 0x4E) => super::card::rw(sys, a0, a1, a2, true),
+        (1, 0x4F) => super::card::rw(sys, a0, a1, a2, false),
+        (1, 0x50) => super::card::new_card(sys),
+        (1, 0x58) => super::card::chan(sys),
+        (1, 0x5C) => super::card::status(sys, a0, false),
+        (1, 0x5D) => super::card::status(sys, a0, true),
+        (2, 0x1A) => super::card::set_find_mode(sys, a0),
+        (2, 0x1D) => super::card::find_mode(sys),
+        (1, 0x41) => {
+            let name = rd_str(sys, a0, 128);
+            super::card::format(sys, &name)
+        }
+        (1, 0x42) => {
+            let name = rd_str(sys, a0, 128);
+            if super::card::is_card_device(&name) { super::card::first_file(sys, &name, a1) } else { 0 }
+        }
+        (1, 0x43) => super::card::next_file(sys, a0),
+        (1, 0x44) => {
+            let (old, new) = (rd_str(sys, a0, 128), rd_str(sys, a1, 128));
+            super::card::rename(sys, &old, &new)
+        }
+        (1, 0x45) | (1, 0x46) => {
+            let name = rd_str(sys, a0, 128);
+            super::card::erase(sys, &name, n == 0x46)
+        }
+        (1, 0x54) => super::file::errno(sys, None),
+        (1, 0x55) => super::file::errno(sys, Some(a0)),
+        (1, 0x51) => super::krom::raw_add(a0),
+        (1, 0x53) => super::krom::offset(a0),
         (1, 0x5B) => {
             // ChangeClearPAD: stores the flag, returns nothing useful (psx-spx).
             sys.kernel.clear_pad = a0 != 0;

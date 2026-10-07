@@ -14,9 +14,11 @@
 //! called from the kernel (chain elements, event callbacks, a hooked A(40h)) are entered with RA
 //! at a return trampoline; the kernel's work in progress is a stack of [`Task`]s resumed there.
 
+mod card;
 mod exc;
 mod file;
 mod funcs;
+mod krom;
 mod pad;
 mod printf;
 
@@ -85,7 +87,7 @@ const CODE_GUEST_RETURN: u32 = 0x8020;
 const CODE_BOOT_RETURN: u32 = 0x8030;
 const CODE_ELEM: u32 = 0x8100;
 
-/// Writes the trampolines into the BIOS window image.
+/// Writes the trampolines and the character sets into the BIOS window image.
 pub fn build_bios(bios: &mut [u8]) {
     let mut put = |addr: u32, word: u32| {
         let o = (addr & 0x7_FFFF) as usize;
@@ -109,6 +111,7 @@ pub fn build_bios(bios: &mut [u8]) {
     for k in 0..exc::ELEM_COUNT {
         put(ELEM_FUNCS + k * 4, trap(CODE_ELEM + k));
     }
+    krom::install(bios);
 }
 
 // ---- kernel state ----------------------------------------------------------------------------
@@ -166,6 +169,10 @@ pub struct Kernel {
     pub noted: Vec<String>,
     /// The pad driver (`pad.rs`).
     pub pad: pad::PadState,
+    /// The memory card driver (`card.rs`).
+    pub card: card::CardState,
+    /// The last file function error (B(54h) _get_errno).
+    pub errno: u32,
 }
 
 // ---- guest memory helpers --------------------------------------------------------------------
