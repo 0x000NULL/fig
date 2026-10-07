@@ -43,15 +43,19 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | own `kernel` (tests/roms/kernel) | PASS | 80/80 self-checks and expected.txt (printf line included) |
 | own `hello` (tests/roms/hello) | PASS | 5/5 self-checks (VRAM readback over DMA2, fill colour, GPUSTAT). Screen golden frame 60, xxh3 b915bf6f035c6221, reviewed and pinned (`tests/golden.toml`, `docs/screenshots/golden/hello-screen.png`) |
 | ps1-tests dma/otc-test | PASS | under the stale-log rule (below): its reference psx.log predates build-158's binary, which runs two more tests (testOtcBigTransfer, testOtcControlBitsAfterTransferWithChopping); Fig passes both |
+| ps1-tests gte/test-all | PASS (M4, GTE pulled forward) | all 1150 (50 register, 1100 command tests), under the stale-log rule (below): the build's tests.c at HEAD prints `printf("Total tests: %d
+", TEST_COUNT)` after "Failed tests", a line its psx.log lacks, so the log predates the build. Exactly one extra line, "Total tests: 1150", asserted at 1 |
+| ps1-tests gte-fuzz | PASS (M4) | START (fuzz valid commands, seed C0FFEEh, 50 samples): all 150,625 lines of its shipped `gte_valid_0xc0ffee_50.log` exact, in order. The README says the program "can be used to verify against real console" but does not state the log was recorded on hardware; if it came from an emulator it is a consistency check, not ground truth, and test-all and psx-spx win on any conflict |
 | ps1-tests dma/dpcr | M6 | stops after its SPU RAM write: it needs SPU DMA (channel 4) |
 | ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing |
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
 | ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
 
-**Stale-log rule** (`check_stale_log`, dma/otc-test only; agreed
-2026-10-07). The whole psx.log must appear in the TTY as an in-order subsequence; the only other
-lines allowed between its first and last line are the two named tests, each reporting pass,
-each once, with the count asserted at 2. Any other extra line, or a FAIL anywhere, fails.
+**Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all only; each ruled
+2026-10-07). The whole psx.log must appear in the TTY as an in-order subsequence;
+the only other lines allowed between its first and last line are the named extras, each once,
+with the count asserted (otc-test: the two named tests reporting pass, 2; gte/test-all: "Total
+tests: 1150", 1). Any other extra line, or a FAIL anywhere, fails.
 
 **Own-EXE rule** (`own_*` in `fig-test/tests/test_programs.rs`; the EXEs are committed in
 `tests/roms/bin`, checked against their sources by `own_roms_are_current`). The EXE's `expected.txt` lines

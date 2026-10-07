@@ -159,3 +159,41 @@ fn normalization_rule() {
     let n = normalize("% a\n\n%b \n[fig] note\nc\n", true);
     assert_eq!(n, ["a", "%b", "c"]);
 }
+
+/// gte/test-all: the 50 register tests and 1100 command tests, expected values built in. Its
+/// psx.log predates the build, whose tests.c also prints "Total tests: %d" (stale-log rule,
+/// ruled 2026-10-07; COMPAT).
+#[test]
+fn gte_test_all() {
+    let extra = ["Total tests: 1150"];
+    assert_eq!(extra.len(), 1);
+    check_stale_log("gte/test-all/test-all.exe", 900, &extra);
+}
+
+/// gte-fuzz with START (its "fuzz valid commands" run, seed C0FFEEh, 50 samples): the TTY must
+/// hold its shipped log, gte_valid_0xc0ffee_50.log (150,625 lines), under the same rule.
+#[test]
+fn gte_fuzz() {
+    let Some(dir) = fig_test::tests_dir() else {
+        eprintln!("FIG_TESTS_DIR unset: skipping gte-fuzz");
+        return;
+    };
+    let exe = dir.join("ps1-tests/gte-fuzz/gte-fuzz.exe");
+    let log = exe.with_file_name("gte_valid_0xc0ffee_50.log");
+    let want = normalize(&std::fs::read_to_string(&log).unwrap_or_else(|e| panic!("{}: {e}", log.display())), false);
+    let script: fig_test::InputScript = toml::from_str("[[step]]\nat = 120\nbuttons = [\"START\"]\nframes = 4\n").unwrap();
+    let mut psx = fig_test::open(&exe).unwrap();
+    fig_test::run_with_input(&mut psx, &script, 4000, |_, _| {}).unwrap();
+    let got = normalize(psx.tty(), true);
+    let start = got.iter().position(|l| *l == want[0]).expect("gte-fuzz: no banner");
+    let run = &got[start..(start + want.len()).min(got.len())];
+    let first_diff = run.iter().zip(&want).position(|(g, w)| g != w);
+    assert!(
+        first_diff.is_none() && run.len() == want.len(),
+        "gte-fuzz: line {:?} of {}: got {:?}, want {:?}",
+        first_diff,
+        want.len(),
+        first_diff.map(|i| &run[i]),
+        first_diff.map(|i| &want[i])
+    );
+}

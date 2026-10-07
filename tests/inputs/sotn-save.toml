@@ -1,0 +1,248 @@
+[[step]]
+at = 1210
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 1600
+buttons = ["CROSS"]
+frames = 4
+[[step]]
+at = 1750
+buttons = ["RIGHT"]
+frames = 4
+[[step]]
+at = 1800
+buttons = ["CROSS"]
+frames = 4
+[[step]]
+at = 2000
+buttons = ["CROSS"]
+frames = 4
+[[step]]
+at = 2100
+buttons = ["START"]
+frames = 4
+[[step]]
+at = 6900
+buttons = ["LEFT"]
+frames = 1100
+[[step]]
+at = 10450
+buttons = ["LEFT"]
+frames = 150
+[[step]]
+at = 10610
+buttons = ["SQUARE"]
+frames = 3
+every = 30
+until = 10800
+[[step]]
+at = 11350
+buttons = ["TRIANGLE"]
+frames = 3
+[[step]]
+at = 11930
+buttons = ["TRIANGLE"]
+frames = 3
+[[step]]
+at = 13800
+buttons = ["SQUARE"]
+frames = 3
+every = 24
+until = 14950
+[[step]]
+at = 23600
+buttons = ["RIGHT"]
+frames = 1800
+[[step]]
+at = 25400
+buttons = ["SQUARE"]
+frames = 3
+every = 12
+until = 25850
+[[step]]
+at = 25400
+buttons = ["RIGHT"]
+frames = 450
+[[step]]
+at = 25850
+buttons = ["RIGHT"]
+frames = 2950
+[[step]]
+at = 25880
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 26000
+buttons = ["SQUARE"]
+frames = 3
+every = 12
+until = 28800
+[[step]]
+at = 28800
+buttons = ["DOWN"]
+frames = 200
+[[step]]
+at = 28805
+buttons = ["SQUARE"]
+frames = 3
+every = 15
+until = 29000
+[[step]]
+at = 29010
+buttons = ["RIGHT"]
+frames = 190
+[[step]]
+at = 29040
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 29100
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 31600
+buttons = ["RIGHT"]
+frames = 190
+[[step]]
+at = 31615
+buttons = ["CROSS"]
+frames = 25
+[[step]]
+at = 31800
+buttons = ["LEFT"]
+frames = 35
+[[step]]
+at = 31840
+buttons = ["RIGHT"]
+frames = 140
+[[step]]
+at = 31842
+buttons = ["CROSS"]
+frames = 25
+[[step]]
+at = 31990
+buttons = ["RIGHT", "UP"]
+frames = 120
+[[step]]
+at = 32100
+buttons = ["LEFT"]
+frames = 44
+[[step]]
+at = 32144
+buttons = ["CROSS"]
+frames = 30
+[[step]]
+at = 32146
+buttons = ["LEFT"]
+frames = 25
+[[step]]
+at = 32200
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32202
+buttons = ["RIGHT"]
+frames = 6
+[[step]]
+at = 32290
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32380
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32382
+buttons = ["LEFT"]
+frames = 6
+[[step]]
+at = 32470
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32472
+buttons = ["RIGHT"]
+frames = 6
+[[step]]
+at = 32560
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32650
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 32652
+buttons = ["LEFT"]
+frames = 6
+[[step]]
+at = 32745
+buttons = ["LEFT"]
+frames = 105
+[[step]]
+at = 32850
+buttons = ["LEFT"]
+frames = 150
+[[step]]
+at = 32890
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 33000
+buttons = ["SQUARE"]
+frames = 3
+every = 10
+until = 33550
+[[step]]
+at = 33000
+buttons = ["LEFT"]
+frames = 550
+[[step]]
+at = 33550
+buttons = ["RIGHT"]
+frames = 50
+[[step]]
+at = 33610
+buttons = ["LEFT"]
+frames = 14
+[[step]]
+at = 33624
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 33626
+buttons = ["LEFT"]
+frames = 6
+[[step]]
+at = 33700
+buttons = ["LEFT"]
+frames = 14
+[[step]]
+at = 33714
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 33716
+buttons = ["LEFT"]
+frames = 30
+[[step]]
+at = 33790
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 33792
+buttons = ["LEFT"]
+frames = 20
+[[step]]
+at = 33880
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 33882
+buttons = ["LEFT"]
+frames = 6
+[[step]]
+at = 33970
+buttons = ["LEFT"]
+frames = 130
