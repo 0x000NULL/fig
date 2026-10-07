@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-  Build Fig's own test EXEs (tests/roms, MIT) into $FIG_TESTS_DIR/fig. Windows twin of
-  scripts/build-test-roms.sh (which CI runs), with the same pins (scripts/rom-toolchain-pin.txt).
+  Build Fig's own test EXEs (tests/roms, MIT) into tests/roms/bin, and write its MANIFEST. Run it
+  after any change under tests/roms and commit the result. scripts/build-test-roms.sh is the
+  Linux twin (glibc 2.34+), with the same pins (scripts/rom-toolchain-pin.txt).
 
   The toolchain is PSn00bSDK v0.24's prebuilt win32 release (libpsn00b MPL-2.0, GCC 12.3 GPLv3),
-  cached in $FIG_TESTS_DIR/psn00bsdk. It is used only to build the EXEs. Needs cmake and ninja on
-  PATH. Run with pwsh.
+  cached in $FIG_TESTS_DIR/psn00bsdk. It is used only to build the EXEs. Needs cmake 3.21+ on
+  PATH (the SDK brings ninja). Run with pwsh.
 
 .PARAMETER TestsDir
   Defaults to $env:FIG_TESTS_DIR, else <repo>/tools/tests.
@@ -50,7 +51,22 @@ cmake -G Ninja -S (Join-Path $root 'tests\roms') -B $build "-DCMAKE_TOOLCHAIN_FI
 if ($LASTEXITCODE) { throw 'cmake configure failed' }
 cmake --build $build
 if ($LASTEXITCODE) { throw 'cmake build failed' }
-$out = Join-Path $TestsDir 'fig'
-New-Item -ItemType Directory -Force $out | Out-Null
-Copy-Item (Join-Path $build '*.exe') $out
-Get-ChildItem $out
+
+# The EXEs are committed in tests/roms/bin (CI's runner glibc is too old for the SDK's GCC), with
+# MANIFEST: the SHA-1 of every source that builds them, then of each EXE. own_roms_are_current
+# (fig-test/tests/test_programs.rs) fails when a source changes without a rebuild.
+$roms = Join-Path $root 'tests\roms'
+$bin = Join-Path $roms 'bin'
+New-Item -ItemType Directory -Force $bin | Out-Null
+Copy-Item (Join-Path $build '*.exe') $bin
+function Rel($path) { [System.IO.Path]::GetRelativePath($roms, $path) -replace '\\', '/' }
+function Line($rel) { "$((Get-FileHash (Join-Path $roms $rel) -Algorithm SHA1).Hash.ToLowerInvariant())  $rel" }
+# Paths in byte order, as the test sorts them.
+[string[]]$src = Get-ChildItem $roms -Recurse -File | ForEach-Object { Rel $_.FullName } |
+    Where-Object { -not $_.StartsWith('bin/') -and -not $_.EndsWith('/expected.txt') }
+[Array]::Sort($src, [StringComparer]::Ordinal)
+[string[]]$exe = Get-ChildItem $bin -Filter *.exe | ForEach-Object { Rel $_.FullName }
+[Array]::Sort($exe, [StringComparer]::Ordinal)
+$lines = @($src | ForEach-Object { Line $_ }) + @($exe | ForEach-Object { Line $_ })
+[System.IO.File]::WriteAllText((Join-Path $bin 'MANIFEST'), ($lines -join "`n") + "`n")
+Get-Content (Join-Path $bin 'MANIFEST')

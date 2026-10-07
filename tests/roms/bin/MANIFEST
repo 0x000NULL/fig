@@ -1,0 +1,8 @@
+c3ab05e0988c66ff2bfaa4a24555532a7f674e1a  CMakeLists.txt
+d7a552391d699761e92935dc4e381870a184117c  common/bios.s
+2cc5f5924d81b84395b85cd952e6dcbadec7fb46  common/fig.c
+89b9900a318ad3a140201aa8cf25a30c963238ae  common/fig.h
+deef5ac9dfae55fad5bbb0581cc70570bd1bb9c0  hello/main.c
+1e58c26f9b98a0d13300f157d727325b8beee7ae  kernel/main.c
+3c9d723fcc2439a1b502d06badc1b0dccc68bdbb  bin/hello.exe
+b5ebc4e0afd11862ef821484e1f381c5ec949a52  bin/kernel.exe

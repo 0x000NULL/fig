@@ -7,8 +7,6 @@
     (CPU, GPU, GTE, DMA, timers, CD-ROM, MDEC, SPU test EXEs, with psx.log / vram.png references
     recorded on hardware; the prebuilt diffvram tools are not unpacked)
   - SingleStepTests/r3000 (MIT) at scripts/sst-pin.txt -> $FIG_TESTS_DIR/r3000 (24 MB)
-  - Fig's own test EXEs (tests/roms) -> $FIG_TESTS_DIR/fig, via scripts/build-test-roms.ps1
-    (needs cmake 3.21+ and ninja)
 
 .PARAMETER TestsDir
   Defaults to $env:FIG_TESTS_DIR, else <repo>/tools/tests.
@@ -57,9 +55,6 @@ if ((git -C $sstDir rev-parse -q --verify HEAD 2>$null) -ne $sst) {
 } else {
     Write-Host 'r3000 SST: cached'
 }
-
-# Fig's own test EXEs (tests/roms), built with the pinned PSn00bSDK into $TestsDir/fig.
-& (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'build-test-roms.ps1') -TestsDir $TestsDir
 
 Write-Host ""
 Write-Host "done. set:  `$env:FIG_TESTS_DIR = `"$TestsDir`""

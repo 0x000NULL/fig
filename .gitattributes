@@ -1,5 +1,6 @@
 # Shell scripts and the test EXEs' Makefiles run inside Linux containers.
 *.sh text eol=lf
 tests/roms/** text eol=lf
+tests/roms/bin/*.exe binary
 *.png binary
 *.ico binary

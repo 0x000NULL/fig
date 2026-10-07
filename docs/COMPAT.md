@@ -47,7 +47,8 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
 | ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
 
-**Own-EXE rule** (`own_*` in `fig-test/tests/test_programs.rs`). The EXE's `expected.txt` lines
+**Own-EXE rule** (`own_*` in `fig-test/tests/test_programs.rs`; the EXEs are committed in
+`tests/roms/bin`, checked against their sources by `own_roms_are_current`). The EXE's `expected.txt` lines
 must appear in the TTY in order (its "ok - " lines may come between them), and no TTY line may
 start with "FAIL".
 

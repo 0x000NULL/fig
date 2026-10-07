@@ -1,6 +1,7 @@
 # Test-program screenshot goldens: each program (under FIG_TESTS_DIR) runs with its input script
 # from tests/inputs/, and the picture's xxh3 at each shot frame must match. A hash is pinned only
 # after the PNG has been reviewed (`FIG_GOLDEN_RECORD=1` writes them to
-# target/golden/); the reviewed PNGs are in docs/screenshots/golden/.
+# target/golden/); the reviewed PNGs are in docs/screenshots/golden/. `path` is relative to
+# FIG_TESTS_DIR, or to the repository with `in_repo = true` (Fig's own EXEs in tests/roms/bin).
 #
 # None yet: the first goldens come with the display path (M2) and the GPU (M3).

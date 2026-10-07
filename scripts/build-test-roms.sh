@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build Fig's own test EXEs (tests/roms, MIT) into <tests dir>/fig (CI; scripts/build-test-roms.ps1
-# is the Windows twin, with the same pins). Needs curl, sha256sum, unzip, tar, ninja.
+# Build Fig's own test EXEs (tests/roms, MIT) into tests/roms/bin with its MANIFEST, on Linux with
+# glibc 2.34+ (scripts/build-test-roms.ps1 is the Windows twin, with the same pins). Needs curl,
+# sha256sum, sha1sum, unzip, tar. CI does not run it: its runner's glibc is too old for the SDK.
 #   sh scripts/build-test-roms.sh <tests dir>
 #
 # The toolchain is PSn00bSDK v0.24's prebuilt Linux release (libpsn00b MPL-2.0, GCC 12.3 GPLv3),
@@ -60,6 +61,15 @@ PATH="$CM/bin:$SDK/bin:$PATH" cmake -G Ninja -S "$ROOT/tests/roms" -B "$BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$SDK/lib/libpsn00b/cmake/sdk.cmake" -DPSN00BSDK_TC="$SDK" \
     -DCMAKE_BUILD_TYPE=Release -Wno-dev >/dev/null
 PATH="$CM/bin:$SDK/bin:$PATH" cmake --build "$BUILD"
-mkdir -p "$DIR/fig"
-cp "$BUILD"/*.exe "$DIR/fig/"
-ls -l "$DIR/fig"
+
+# The EXEs are committed in tests/roms/bin, with MANIFEST: the SHA-1 of every source that builds
+# them, then of each EXE (see build-test-roms.ps1; own_roms_are_current checks it).
+ROMS="$ROOT/tests/roms"
+mkdir -p "$ROMS/bin"
+cp "$BUILD"/*.exe "$ROMS/bin/"
+(
+    cd "$ROMS"
+    find . -type f ! -path './bin/*' ! -name expected.txt | sed 's#^\./##' | LC_ALL=C sort | xargs sha1sum
+    find bin -name '*.exe' | LC_ALL=C sort | xargs sha1sum
+) > "$ROMS/bin/MANIFEST"
+cat "$ROMS/bin/MANIFEST"

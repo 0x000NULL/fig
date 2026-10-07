@@ -40,16 +40,16 @@ fn cpu_code_in_io() {
     check("cpu/code-in-io/code-in-io.exe", 120);
 }
 
-/// Runs one of Fig's own EXEs (tests/roms, built into FIG_TESTS_DIR/fig by
-/// scripts/build-test-roms.sh) for `frames` frames. Its expected.txt lines must appear in the TTY in
-/// order (its "ok - " lines may come between them), and no line may start with "FAIL".
+fn roms() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/roms")
+}
+
+/// Runs one of Fig's own EXEs (tests/roms/bin, committed; built by scripts/build-test-roms.ps1)
+/// for `frames` frames. Its expected.txt lines must appear in the TTY in order (its "ok - " lines
+/// may come between them), and no line may start with "FAIL".
 fn own(name: &str, frames: u32) {
-    let Some(dir) = fig_test::tests_dir() else {
-        eprintln!("FIG_TESTS_DIR unset: skipping {name}");
-        return;
-    };
-    let exe = dir.join("fig").join(format!("{name}.exe"));
-    let expected = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/roms").join(name).join("expected.txt");
+    let exe = roms().join("bin").join(format!("{name}.exe"));
+    let expected = roms().join(name).join("expected.txt");
     let want = normalize(&std::fs::read_to_string(&expected).unwrap_or_else(|e| panic!("{}: {e}", expected.display())), false);
     let psx = fig_test::run(&exe, frames).unwrap_or_else(|e| panic!("{}: {e}", exe.display()));
     let got = normalize(psx.tty(), true);
@@ -70,6 +70,35 @@ fn own_kernel() {
 #[test]
 fn own_hello() {
     own("hello", 60);
+}
+
+/// The committed EXEs are built from the committed sources: tests/roms/bin/MANIFEST (written by
+/// the build scripts) must list the SHA-1 of every source (all of tests/roms but bin/ and the
+/// expected.txt files) and of every EXE, as they are now.
+#[test]
+fn own_roms_are_current() {
+    fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, root, out);
+            } else {
+                out.push(p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    let root = roms();
+    let mut all = Vec::new();
+    walk(&root, &root, &mut all);
+    let mut src: Vec<&String> = all.iter().filter(|p| !p.starts_with("bin/") && !p.ends_with("/expected.txt")).collect();
+    let mut exe: Vec<&String> = all.iter().filter(|p| p.starts_with("bin/") && p.ends_with(".exe")).collect();
+    src.sort();
+    exe.sort();
+    let line = |p: &String| format!("{}  {p}", sha1_smol::Sha1::from(std::fs::read(root.join(p)).unwrap()).digest());
+    let want: Vec<String> = src.into_iter().chain(exe).map(line).collect();
+    let manifest = std::fs::read_to_string(root.join("bin/MANIFEST")).unwrap();
+    let got: Vec<&str> = manifest.lines().collect();
+    assert_eq!(got, want, "tests/roms/bin is stale: rebuild with `pwsh -File scripts/build-test-roms.ps1` and commit bin/");
 }
 
 #[test]

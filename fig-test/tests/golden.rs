@@ -16,8 +16,11 @@ struct Golden {
 #[derive(serde::Deserialize)]
 struct Program {
     name: String,
-    /// Relative to FIG_TESTS_DIR.
+    /// Relative to FIG_TESTS_DIR, or to the repository with `in_repo = true` (the own EXEs in
+    /// tests/roms/bin).
     path: String,
+    #[serde(default)]
+    in_repo: bool,
     input: Option<String>,
     frames: u32,
     shot: Vec<Shot>,
@@ -50,7 +53,8 @@ fn golden_test_programs() {
             Some(i) => InputScript::load(&root.join("tests/inputs").join(i)).unwrap(),
             None => InputScript::default(),
         };
-        let mut psx = fig_test::open(&dir.join(&p.path)).unwrap_or_else(|e| panic!("{e:#}"));
+        let base = if p.in_repo { root.as_path() } else { dir.as_path() };
+        let mut psx = fig_test::open(&base.join(&p.path)).unwrap_or_else(|e| panic!("{e:#}"));
         fig_test::run_with_input(&mut psx, &script, p.frames, |f, psx| {
             for s in p.shot.iter().filter(|s| s.frame == f) {
                 let got = format!("{:016x}", fig_test::frame_hash(psx));
