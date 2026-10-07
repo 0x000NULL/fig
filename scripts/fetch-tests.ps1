@@ -8,7 +8,7 @@
     recorded on hardware; the prebuilt diffvram tools are not unpacked)
   - SingleStepTests/r3000 (MIT) at scripts/sst-pin.txt -> $FIG_TESTS_DIR/r3000 (24 MB)
   - Fig's own test EXEs (tests/roms) -> $FIG_TESTS_DIR/fig, via scripts/build-test-roms.ps1
-    (needs cmake and ninja)
+    (needs cmake 3.21+ and ninja)
 
 .PARAMETER TestsDir
   Defaults to $env:FIG_TESTS_DIR, else <repo>/tools/tests.

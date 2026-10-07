@@ -1,4 +1,4 @@
-# Fig's own test EXEs (MIT), built with PSn00bSDK v0.24 (scripts/psn00bsdk-pin.txt).
+# Fig's own test EXEs (MIT), built with PSn00bSDK v0.24 (scripts/rom-toolchain-pin.txt).
 #   cmake -G Ninja -S tests/roms -B <build> -DCMAKE_TOOLCHAIN_FILE=<sdk>/lib/libpsn00b/cmake/sdk.cmake
 #   cmake --build <build>
 # scripts/build-test-roms.sh / build-test-roms.ps1 (run by the fetch-tests scripts) do this and copy the EXEs to $FIG_TESTS_DIR/fig.

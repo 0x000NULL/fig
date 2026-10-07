@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Build Fig's own test EXEs (tests/roms, MIT) into $FIG_TESTS_DIR/fig. Windows twin of
-  scripts/build-test-roms.sh (which CI runs), with the same pins (scripts/psn00bsdk-pin.txt).
+  scripts/build-test-roms.sh (which CI runs), with the same pins (scripts/rom-toolchain-pin.txt).
 
   The toolchain is PSn00bSDK v0.24's prebuilt win32 release (libpsn00b MPL-2.0, GCC 12.3 GPLv3),
   cached in $FIG_TESTS_DIR/psn00bsdk. It is used only to build the EXEs. Needs cmake and ninja on
@@ -22,7 +22,7 @@ if (-not $TestsDir) {
 New-Item -ItemType Directory -Force $TestsDir | Out-Null
 $TestsDir = (Resolve-Path $TestsDir).Path
 
-$pin = Get-Content (Join-Path $root 'scripts\psn00bsdk-pin.txt') | Where-Object { $_ -like 'PSn00bSDK-0.24-win32.zip *' }
+$pin = Get-Content (Join-Path $root 'scripts\rom-toolchain-pin.txt') | Where-Object { $_ -like 'PSn00bSDK-0.24-win32.zip *' }
 $zipName, $sha = $pin -split ' '
 $url = "https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/$zipName"
 $cache = Join-Path $TestsDir 'psn00bsdk'
