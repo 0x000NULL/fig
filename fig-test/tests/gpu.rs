@@ -5,8 +5,11 @@
 /// Frames each program runs: they draw once (or every frame, the same picture) and idle.
 const FRAMES: u32 = 120;
 
-/// Runs `name` and returns the pixels (x, y, Fig, dump) that differ from its vram.png.
-fn run(name: &str) -> Option<(fig_core::Psx, Vec<(usize, usize, u16, u16)>)> {
+/// Differing pixels: (x, y, Fig's colour, the dump's).
+type Diff = Vec<(usize, usize, u16, u16)>;
+
+/// Runs `name` and returns the pixels that differ from its vram.png.
+fn run(name: &str) -> Option<(fig_core::Psx, Diff)> {
     let Some(dir) = fig_test::tests_dir() else {
         eprintln!("FIG_TESTS_DIR unset: skipping gpu/{name}");
         return None;
