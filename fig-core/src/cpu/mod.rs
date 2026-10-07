@@ -33,6 +33,9 @@ pub mod reg {
     pub const A3: usize = 7;
     pub const T0: usize = 8;
     pub const T1: usize = 9;
+    pub const T2: usize = 10;
+    pub const K0: usize = 26;
+    pub const K1: usize = 27;
     pub const GP: usize = 28;
     pub const SP: usize = 29;
     pub const FP: usize = 30;
@@ -167,6 +170,11 @@ fn sext16(v: u32) -> u32 {
 }
 
 impl Cpu {
+    /// The address of the instruction executing now (for HLE functions that re-run themselves).
+    pub fn cur_pc(&self) -> u32 {
+        self.cur.pc
+    }
+
     /// Sets the PC to `pc`, with no branch pending.
     pub fn jump(&mut self, pc: u32) {
         self.pc = pc;
@@ -405,6 +413,11 @@ impl Cpu {
             0x2E => self.swl_swr(bus, s.wrapping_add(simm), t, false),
             0x30..=0x33 | 0x38..=0x3B => self.lwc_swc(bus, op, s.wrapping_add(simm), rt),
             HLE_OP if (self.cur.pc & 0x1FF8_0000) == 0x1FC0_0000 => {
+                // The kernel reads registers: a load in flight (a caller's delay slot) lands first.
+                let (r, v) = std::mem::take(&mut self.cur.delayed);
+                if r != 0 {
+                    self.r[r as usize] = v;
+                }
                 if !bus.hle(self, (op >> 6) & 0xF_FFFF) {
                     self.raise(Exc::Ri);
                 }

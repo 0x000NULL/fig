@@ -21,5 +21,6 @@ pub fn image() -> Box<[u8]> {
     b[0x104..0x108].copy_from_slice(&0u32.to_le_bytes());
     let id = b"Fig HLE kernel\0Fruit Basket\0";
     b[0x108..0x108 + id.len()].copy_from_slice(id);
+    crate::kernel::build_bios(&mut b);
     b
 }

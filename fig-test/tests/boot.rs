@@ -27,7 +27,7 @@ fn check(rel: &str, pc: u32, text_size: u32) {
     let b = psx.boot.as_ref().unwrap();
     assert_eq!((b.header.t_addr, b.header.t_size), (0x8001_0000, text_size), "{rel}: text");
     let n = text_size as usize;
-    assert_eq!(&psx.mem.ram[0x1_0000..0x1_0000 + n], &file[0x800..0x800 + n], "{rel}: text loaded at 80010000h");
+    assert_eq!(&psx.sys.mem.ram[0x1_0000..0x1_0000 + n], &file[0x800..0x800 + n], "{rel}: text loaded at 80010000h");
 }
 
 #[test]

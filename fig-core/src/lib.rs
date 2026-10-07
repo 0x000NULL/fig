@@ -9,34 +9,35 @@ pub mod bus;
 pub mod cnf;
 pub mod cpu;
 pub mod disc;
+pub mod dma;
 pub mod exe;
 pub mod gpu;
+pub mod irq;
+pub mod kernel;
+pub mod system;
+pub mod timers;
 
-use boot::{BootError, BootInfo, Kernel};
-use bus::Memory;
+use boot::{BootError, BootInfo};
 use cpu::Cpu;
 use disc::Disc;
-use gpu::Gpu;
+use system::System;
 
 /// The CPU clock (psx-spx "CPU Specifications"): 33.8688 MHz.
 pub const CPU_HZ: u32 = 33_868_800;
-/// CPU cycles per NTSC frame, until M2's video timing replaces it with 263 lines of 3413 video
-/// clocks (x 7/11 CPU clocks each).
-pub const CYCLES_PER_FRAME: u64 = 263 * 3413 * 7 / 11;
+/// CPU cycles in an NTSC frame (263 lines of 2152.5 cycles), the upper bound one
+/// [`Psx::run_frame`] runs when no VBlank arrives (a display range that never reaches it).
+pub const CYCLES_PER_FRAME: u64 = 263 * 4305 / 2;
 
 /// The whole machine.
 pub struct Psx {
     pub cpu: Cpu,
-    pub mem: Memory,
-    pub gpu: Gpu,
-    pub kernel: Kernel,
+    pub sys: System,
     /// The inserted disc, if any.
     pub disc: Option<Disc>,
     /// What the last boot loaded.
     pub boot: Option<BootInfo>,
-    /// Frames run and CPU cycles elapsed since power-on.
+    /// Frames run since power-on.
     pub frame: u64,
-    pub cycles: u64,
     /// Pad 1's held buttons, active-high, in the controller's bit order (SELECT = bit 0 ..
     /// SQUARE = bit 15). SIO0 reads it from M4.
     pub pad: u16,
@@ -50,8 +51,7 @@ impl Default for Psx {
 
 impl Psx {
     pub fn new() -> Psx {
-        let mem = Memory { bios: bios::image(), ..Default::default() };
-        Psx { cpu: Cpu::default(), mem, gpu: Gpu::default(), kernel: Kernel::Hle, disc: None, boot: None, frame: 0, cycles: 0, pad: 0 }
+        Psx { cpu: Cpu::default(), sys: System::new(), disc: None, boot: None, frame: 0, pad: 0 }
     }
 
     /// Direct-boots a bare PS-X EXE (no disc).
@@ -67,10 +67,24 @@ impl Psx {
         Ok(self.boot.insert(info))
     }
 
-    /// Runs one video frame. (M0: time passes; the CPU starts executing in M1.)
+    /// Runs to the next VBlank (or one frame's worth of cycles), or until the kernel halts.
     pub fn run_frame(&mut self) {
-        self.cycles += CYCLES_PER_FRAME;
+        self.sys.frame_done = false;
+        let limit = self.sys.now + CYCLES_PER_FRAME + 4096;
+        while !self.sys.frame_done && self.sys.now < limit {
+            if self.sys.kernel.halted.is_some() {
+                // A stopped machine still keeps time (and VBlanks) for the frontends.
+                self.sys.advance(1024);
+                continue;
+            }
+            self.cpu.step(&mut self.sys);
+        }
         self.frame += 1;
+    }
+
+    /// CPU cycles since power-on.
+    pub fn cycles(&self) -> u64 {
+        self.sys.now
     }
 
     /// Sets pad 1's held buttons (see [`Psx::pad`]).
@@ -80,11 +94,17 @@ impl Psx {
 
     /// The displayed picture's size.
     pub fn display_size(&self) -> (u32, u32) {
-        (self.gpu.width as u32, self.gpu.height as u32)
+        self.sys.gpu.display_size()
     }
 
     /// The displayed picture as RGBA8.
     pub fn display_rgba(&self, out: &mut Vec<u8>) {
-        self.gpu.display_rgba(out);
+        self.sys.gpu.display_rgba(out);
+    }
+
+    /// Everything the guest printed through the kernel (printf, puts, putchar) and Fig's own
+    /// kernel notes (lines starting with `[fig]`).
+    pub fn tty(&self) -> &str {
+        &self.sys.tty
     }
 }

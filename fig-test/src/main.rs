@@ -28,10 +28,17 @@ struct Args {
     /// Expected frame hash (16 hex digits); a mismatch exits 1.
     #[arg(long)]
     expect: Option<String>,
+    /// Print what the guest printed (kernel TTY) at the end.
+    #[arg(long)]
+    tty: bool,
+    /// Log every kernel call to the TTY.
+    #[arg(long)]
+    trace_kernel: bool,
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
     let mut psx = fig_test::open(&args.image)?;
+    psx.sys.kernel.trace = args.trace_kernel;
     println!("{}", fig_test::boot_line(&args.image, &psx));
     if args.boot {
         return Ok(true);
@@ -60,6 +67,13 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     let dt = start.elapsed().as_secs_f64();
     if let Some(p) = &args.png {
         fig_test::write_png(&psx, p)?;
+    }
+    if args.tty {
+        print!("{}", psx.tty());
+        println!("--- end of tty ---");
+    }
+    if let Some(h) = &psx.sys.kernel.halted {
+        println!("halted: {h}");
     }
     let hash = format!("{:016x}", fig_test::frame_hash(&psx));
     println!("frames={} hash={hash} pc={:08x} ({:.1} fps)", args.frames, psx.cpu.pc, args.frames as f64 / dt.max(1e-9));

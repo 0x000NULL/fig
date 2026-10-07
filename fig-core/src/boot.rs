@@ -91,9 +91,9 @@ pub struct BootInfo {
 /// Loads `exe` and sets the CPU at its entry. `stack` overrides the header's SP/FP.
 pub fn exec(psx: &mut Psx, exe: &Exe, stack: Option<u32>) -> Result<EntryState, BootError> {
     let h = &exe.header;
-    psx.mem.load(h.t_addr, &exe.text).map_err(|addr| BootError::Load { what: "text", addr })?;
+    psx.sys.mem.load(h.t_addr, &exe.text).map_err(|addr| BootError::Load { what: "text", addr })?;
     if h.b_size != 0 {
-        psx.mem.fill(h.b_addr, h.b_size, 0).map_err(|addr| BootError::Load { what: "BSS", addr })?;
+        psx.sys.mem.fill(h.b_addr, h.b_size, 0).map_err(|addr| BootError::Load { what: "BSS", addr })?;
     }
     let sp = match stack {
         Some(s) => s,
@@ -116,6 +116,7 @@ pub fn exec(psx: &mut Psx, exe: &Exe, stack: Option<u32>) -> Result<EntryState, 
 /// Boots a bare PS-X EXE.
 pub fn boot_exe(psx: &mut Psx, bytes: &[u8]) -> Result<BootInfo, BootError> {
     let exe = Exe::parse(bytes)?;
+    crate::kernel::install(&mut psx.sys, &mut psx.cpu, &SystemCnf::default());
     let entry = exec(psx, &exe, None)?;
     Ok(BootInfo { header: exe.header, cnf: None, path: None, entry })
 }
@@ -128,12 +129,13 @@ pub fn boot_disc(psx: &mut Psx, disc: &mut Disc) -> Result<BootInfo, BootError> 
         Err(e) => return Err(e.into()),
     };
     let path = cnf.boot_path().to_string();
+    crate::kernel::install(&mut psx.sys, &mut psx.cpu, &cnf);
     let file = iso9660::find(disc, &path)?;
     let exe = Exe::parse(&iso9660::read(disc, &file)?)?;
     let mut arg = [0u8; ARG_LEN];
     let n = cnf.arg.len().min(ARG_LEN - 1);
     arg[..n].copy_from_slice(&cnf.arg.as_bytes()[..n]);
-    psx.mem.load(ARG_ADDR, &arg).map_err(|addr| BootError::Load { what: "argument", addr })?;
+    psx.sys.mem.load(ARG_ADDR, &arg).map_err(|addr| BootError::Load { what: "argument", addr })?;
     let entry = exec(psx, &exe, Some(cnf.stack))?;
     Ok(BootInfo { header: exe.header, cnf: Some(cnf), path: Some(path), entry })
 }
@@ -152,7 +154,7 @@ mod tests {
     #[test]
     fn bare_exe_entry_state() {
         let mut psx = Psx::new();
-        psx.mem.fill(0x8003_0000, 0x400, 0xEE).unwrap();
+        psx.sys.mem.fill(0x8003_0000, 0x400, 0xEE).unwrap();
         let info = psx.boot_exe(&sample()).unwrap().clone();
         let e = info.entry;
         assert_eq!(
@@ -165,9 +167,9 @@ mod tests {
             (0x8001_0010, 0x8001_0014, 0x8002_8000, 0x801F_FFF8, 0x801F_FFF8)
         );
         assert_eq!((c.r[reg::A0], c.r[reg::A1], c.r[reg::RA]), (1, 0, bios::BOOT_RETURN));
-        assert_eq!(psx.mem.peek32(0x8001_0000), Some(u32::from_le_bytes([0x5A, 0x5B, 0x58, 0x59])));
-        assert_eq!(psx.mem.ram[0x3_0000..0x3_0400].iter().filter(|&&b| b != 0).count(), 0, "BSS zeroed");
-        assert_eq!(psx.mem.ram[0x3_0400], 0, "past the BSS untouched (was never filled)");
+        assert_eq!(psx.sys.mem.peek32(0x8001_0000), Some(u32::from_le_bytes([0x5A, 0x5B, 0x58, 0x59])));
+        assert_eq!(psx.sys.mem.ram[0x3_0000..0x3_0400].iter().filter(|&&b| b != 0).count(), 0, "BSS zeroed");
+        assert_eq!(psx.sys.mem.ram[0x3_0400], 0, "past the BSS untouched (was never filled)");
     }
 
     #[test]
@@ -179,7 +181,7 @@ mod tests {
         assert_eq!(info.path.as_deref(), Some("SLUS_000.01;1"));
         assert_eq!((info.entry.sp, info.entry.fp), (0x801F_FF00, 0x801F_FF00), "SYSTEM.CNF STACK replaces the header's");
         assert_eq!(info.entry.pc, 0x8001_0010);
-        assert_eq!(&psx.mem.ram[0x180..0x18C], b"hello world\0");
+        assert_eq!(&psx.sys.mem.ram[0x180..0x18C], b"hello world\0");
     }
 
     #[test]
