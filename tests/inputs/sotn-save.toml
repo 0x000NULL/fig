@@ -1,3 +1,13 @@
+# SotN, scripted on the pad: title, File select, NEW GAME named "A", the Richter prologue
+# (Holy Water from the leftmost candle; a Hydro Storm in Dracula's vulnerable step kills the
+# first form, a second one plus the whip the second), Alucard through the Entrance (the warg
+# corridor, the zombie hall, the boulder, the jump onto the upper walkway, the warg hall, the
+# Turkey block, the Death scene, the spike room, the zig-zag shaft, the bridge jump, the Short
+# Sword skeleton, the purple stair complex) into the first save room, where UP at the crystal
+# saves (BASLUS-00067DRAX00). Then (compat.toml reboot_at = 36600) the console is powered off and
+# booted again with the card; frame numbers keep counting: START, File select (the save is
+# listed in slot 1), CROSS loads it back into the save room.
+
 [[step]]
 at = 1210
 buttons = ["START"]
@@ -37,212 +47,260 @@ frames = 3
 every = 30
 until = 10800
 [[step]]
-at = 11350
+at = 10790
 buttons = ["TRIANGLE"]
 frames = 3
 [[step]]
-at = 11930
-buttons = ["TRIANGLE"]
-frames = 3
-[[step]]
-at = 13800
+at = 11280
 buttons = ["SQUARE"]
 frames = 3
 every = 24
-until = 14950
+until = 12460
 [[step]]
-at = 23600
+at = 11470
+buttons = ["TRIANGLE"]
+frames = 3
+[[step]]
+at = 22500
 buttons = ["RIGHT"]
-frames = 1800
+frames = 2400
 [[step]]
-at = 25400
+at = 22500
 buttons = ["SQUARE"]
 frames = 3
 every = 12
-until = 25850
+until = 24900
 [[step]]
-at = 25400
+at = 24900
 buttons = ["RIGHT"]
-frames = 450
+frames = 1000
 [[step]]
-at = 25850
+at = 24900
+buttons = ["SQUARE"]
+frames = 3
+every = 12
+until = 25900
+[[step]]
+at = 25900
 buttons = ["RIGHT"]
-frames = 2950
+frames = 400
 [[step]]
-at = 25880
+at = 25900
+buttons = ["SQUARE"]
+frames = 3
+every = 12
+until = 26290
+[[step]]
+at = 26300
+buttons = ["RIGHT"]
+frames = 580
+[[step]]
+at = 26340
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 26000
+at = 26500
 buttons = ["SQUARE"]
 frames = 3
 every = 12
-until = 28800
+until = 26880
 [[step]]
-at = 28800
+at = 26880
+buttons = ["RIGHT"]
+frames = 2670
+[[step]]
+at = 26930
+buttons = ["CROSS"]
+frames = 20
+[[step]]
+at = 27100
+buttons = ["SQUARE"]
+frames = 3
+every = 12
+until = 29550
+[[step]]
+at = 29550
 buttons = ["DOWN"]
 frames = 200
 [[step]]
-at = 28805
+at = 29555
 buttons = ["SQUARE"]
 frames = 3
 every = 15
-until = 29000
+until = 29750
 [[step]]
-at = 29010
+at = 29760
 buttons = ["RIGHT"]
 frames = 190
 [[step]]
-at = 29040
+at = 29790
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 29100
+at = 29850
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 31600
+at = 32600
 buttons = ["RIGHT"]
 frames = 190
 [[step]]
-at = 31615
+at = 32615
 buttons = ["CROSS"]
 frames = 25
 [[step]]
-at = 31800
+at = 32800
 buttons = ["LEFT"]
 frames = 35
 [[step]]
-at = 31840
+at = 32840
 buttons = ["RIGHT"]
 frames = 140
 [[step]]
-at = 31842
+at = 32842
 buttons = ["CROSS"]
 frames = 25
 [[step]]
-at = 31990
+at = 32990
 buttons = ["RIGHT", "UP"]
 frames = 120
 [[step]]
-at = 32100
+at = 33100
 buttons = ["LEFT"]
 frames = 44
 [[step]]
-at = 32144
+at = 33144
 buttons = ["CROSS"]
 frames = 30
 [[step]]
-at = 32146
+at = 33146
 buttons = ["LEFT"]
 frames = 25
 [[step]]
-at = 32200
+at = 33200
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32202
+at = 33202
 buttons = ["RIGHT"]
 frames = 6
 [[step]]
-at = 32290
+at = 33290
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32380
+at = 33380
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32382
+at = 33382
 buttons = ["LEFT"]
 frames = 6
 [[step]]
-at = 32470
+at = 33470
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32472
+at = 33472
 buttons = ["RIGHT"]
 frames = 6
 [[step]]
-at = 32560
+at = 33560
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32650
+at = 33650
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 32652
+at = 33652
 buttons = ["LEFT"]
 frames = 6
 [[step]]
-at = 32745
+at = 33745
 buttons = ["LEFT"]
 frames = 105
 [[step]]
-at = 32850
+at = 33850
 buttons = ["LEFT"]
 frames = 150
 [[step]]
-at = 32890
+at = 33890
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 33000
+at = 34000
+buttons = ["LEFT"]
+frames = 740
+[[step]]
+at = 34000
 buttons = ["SQUARE"]
 frames = 3
 every = 10
-until = 33550
+until = 34740
 [[step]]
-at = 33000
-buttons = ["LEFT"]
-frames = 550
-[[step]]
-at = 33550
-buttons = ["RIGHT"]
-frames = 50
-[[step]]
-at = 33610
+at = 34760
 buttons = ["LEFT"]
 frames = 14
 [[step]]
-at = 33624
+at = 34774
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 33626
+at = 34776
 buttons = ["LEFT"]
 frames = 6
 [[step]]
-at = 33700
+at = 34850
 buttons = ["LEFT"]
 frames = 14
 [[step]]
-at = 33714
+at = 34864
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 33716
+at = 34866
 buttons = ["LEFT"]
 frames = 30
 [[step]]
-at = 33790
+at = 34940
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 33792
+at = 34942
 buttons = ["LEFT"]
 frames = 20
 [[step]]
-at = 33880
+at = 35030
 buttons = ["CROSS"]
 frames = 20
 [[step]]
-at = 33882
+at = 35032
 buttons = ["LEFT"]
 frames = 6
 [[step]]
-at = 33970
+at = 35120
 buttons = ["LEFT"]
 frames = 130
+[[step]]
+at = 35250
+buttons = ["LEFT"]
+frames = 30
+[[step]]
+at = 35300
+buttons = ["UP"]
+frames = 10
+
+# ---- after the reboot at frame 36600 ----
+[[step]]
+at = 37810
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 38200
+buttons = ["CROSS"]
+frames = 4
+[[step]]
+at = 38800
+buttons = ["CROSS"]
+frames = 4

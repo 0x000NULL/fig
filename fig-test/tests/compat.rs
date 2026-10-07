@@ -3,6 +3,11 @@
 //! then runs with its input script and each shot's frame hash must match. Skipped when FIG_ROMS
 //! is unset. `FIG_COMPAT_ONLY=name` runs one title; `FIG_COMPAT_RECORD=1` writes each shot to
 //! target/compat/<title>-<name>.png and prints its hash (PNGs are game art: never committed).
+//!
+//! `reboot_at = N` powers the console off after frame N and boots the disc again with the memory
+//! cards it had (as a frontend keeps a card image): the save-persistence checkpoints (M4). A card
+//! must have been written by then. Frame numbers, and the input script's, keep counting across
+//! the reboot.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -18,6 +23,7 @@ struct Title {
     cue: String,
     boot: Boot,
     input: Option<String>,
+    reboot_at: Option<u32>,
     #[serde(default)]
     shot: Vec<Shot>,
 }
@@ -89,7 +95,7 @@ fn compat_titles() {
                 std::fs::create_dir_all(&out).unwrap();
             }
             let mut bad = Vec::new();
-            fig_test::run_with_input(&mut psx, &script, last, |f, p| {
+            let mut check = |f: u32, p: &mut fig_core::Psx| {
                 for s in t.shot.iter().filter(|s| s.frame == f) {
                     let got = format!("{:016x}", fig_test::frame_hash(p));
                     if record {
@@ -100,8 +106,20 @@ fn compat_titles() {
                         bad.push(format!("{} (frame {f}): {got}, want {}", s.name, s.hash));
                     }
                 }
-            })
-            .unwrap();
+            };
+            let reboot = t.reboot_at.unwrap_or(last).min(last);
+            fig_test::run_with_input(&mut psx, &script, reboot, &mut check).unwrap();
+            if reboot < last {
+                let cards = psx.sys.sio0.cards.clone();
+                assert!(cards.iter().any(|c| c.dirty), "{}: no memory card written by the reboot (frame {reboot})", t.name);
+                psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
+                for (slot, c) in psx.sys.sio0.cards.iter_mut().zip(&cards) {
+                    if c.inserted {
+                        *slot = fig_core::sio::Card::with_data(&c.data);
+                    }
+                }
+                fig_test::run_with_input_from(&mut psx, &script, reboot, last, &mut check).unwrap();
+            }
             assert!(bad.is_empty(), "{}: shots differ: {}", t.name, bad.join(", "));
         }
         eprintln!("{}: ok", t.name);

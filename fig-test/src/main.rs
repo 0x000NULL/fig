@@ -35,6 +35,12 @@ struct Args {
     /// Write a save state at the end of the run.
     #[arg(long)]
     state_out: Option<PathBuf>,
+    /// Insert this memory card image (128 KB) in slot 1 before running.
+    #[arg(long)]
+    card_in: Option<PathBuf>,
+    /// Write slot 1's memory card image at the end of the run.
+    #[arg(long)]
+    card_out: Option<PathBuf>,
     /// Expected frame hash (16 hex digits); a mismatch exits 1.
     #[arg(long)]
     expect: Option<String>,
@@ -69,6 +75,9 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         Some(p) => fig_test::InputScript::load(p)?,
         None => fig_test::InputScript::default(),
     };
+    if let Some(p) = &args.card_in {
+        psx.sys.sio0.cards[0] = fig_core::sio::Card::with_data(&std::fs::read(p)?);
+    }
     let first = match &args.state_in {
         Some(p) => {
             psx.load_state(&std::fs::read(p)?).map_err(anyhow::Error::msg)?;
@@ -99,6 +108,9 @@ fn run(args: &Args) -> anyhow::Result<bool> {
         return Err(e);
     }
     let dt = start.elapsed().as_secs_f64();
+    if let Some(p) = &args.card_out {
+        std::fs::write(p, &psx.sys.sio0.cards[0].data)?;
+    }
     if let Some(p) = &args.state_out {
         std::fs::write(p, psx.save_state())?;
     }

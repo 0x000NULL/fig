@@ -465,6 +465,14 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
         }
         (1, 0x42) => {
             let name = rd_str(sys, a0, 128);
+            if sys.kernel.trace {
+                let line = format!(
+                    "[fig] firstfile {}
+",
+                    String::from_utf8_lossy(&name)
+                );
+                sys.tty.push_str(&line);
+            }
             if super::card::is_card_device(&name) { super::card::first_file(sys, &name, a1) } else { 0 }
         }
         (1, 0x43) => super::card::next_file(sys, a0),

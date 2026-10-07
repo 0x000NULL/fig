@@ -397,10 +397,13 @@ pub fn open(sys: &mut System, name: &[u8], mode: u32) -> u32 {
     fd as u32
 }
 
-/// read/write on a card file: whole sectors at a sector-aligned position. Bytes moved, or -1.
+/// read/write on a card file from a sector-aligned position: bytes moved, or -1. The card moves
+/// whole sectors; a length that is not a multiple of 80h (psx-spx asks for one, SotN reads 2B8h)
+/// moves only its bytes of the last sector (a write keeps the rest of it), and the position
+/// advances to the next sector (Fig's choice where psx-spx is silent).
 pub fn transfer(sys: &mut System, fd: u32, f: &OpenFile, buf: u32, len: u32, write: bool) -> u32 {
     let slot = f.card.unwrap() as usize;
-    if !f.pos.is_multiple_of(SECTOR as u32) || !len.is_multiple_of(SECTOR as u32) || f.pos >= f.size {
+    if !f.pos.is_multiple_of(SECTOR as u32) || f.pos >= f.size {
         return fail(sys, EINVAL);
     }
     let n = len.min(f.size - f.pos);
@@ -409,33 +412,35 @@ pub fn transfer(sys: &mut System, fd: u32, f: &OpenFile, buf: u32, len: u32, wri
         Err(e) => return fail(sys, e),
     };
     let blocks = chain(c, f.lba as u8);
+    let sectors = n.div_ceil(SECTOR as u32);
     let mut sector = [0u8; SECTOR];
-    for k in 0..n / SECTOR as u32 {
+    for k in 0..sectors {
         let p = f.pos + k * SECTOR as u32;
         let Some(&block) = blocks.get((p / BLOCK) as usize) else { break };
         let s = block as usize * 64 + (p % BLOCK) as usize / SECTOR;
         let at = buf.wrapping_add(k * SECTOR as u32);
+        let take = (n - k * SECTOR as u32).min(SECTOR as u32) as usize;
+        read_sector(card(sys, slot).unwrap(), s, &mut sector);
         if write {
-            for (i, b) in sector.iter_mut().enumerate() {
+            for (i, b) in sector[..take].iter_mut().enumerate() {
                 *b = rd8(sys, at + i as u32);
             }
             write_sector(card(sys, slot).unwrap(), s, &sector);
         } else {
-            read_sector(card(sys, slot).unwrap(), s, &mut sector);
-            for (i, &b) in sector.iter().enumerate() {
+            for (i, &b) in sector[..take].iter().enumerate() {
                 wr8(sys, at + i as u32, b);
             }
         }
     }
     if let Some(Some(of)) = sys.kernel.files.get_mut(fd as usize) {
-        of.pos += n;
+        of.pos += sectors * SECTOR as u32;
     }
     if f.mode & 0x8000 != 0 {
         // Asynchronous: done on interrupt level, reported with the handle's event and SwCARD.
         let busy = if write { BUSY_WRITE } else { BUSY_READ };
         command(sys, slot, busy, READY, &[(HW_CARD, IOE), (fd, IOE), (SW_CARD, IOE)]);
     } else {
-        sys.advance_bulk((n / SECTOR as u32) as u64 * SECTOR_CYCLES);
+        sys.advance_bulk(sectors as u64 * SECTOR_CYCLES);
     }
     n
 }
@@ -454,8 +459,13 @@ fn direntry(sys: &mut System, at: u32, slot: usize, n: u8) {
 }
 
 /// B(42h) firstfile2(name, direntry) / B(43h) nextfile(direntry) on bu:: the direntry, or 0.
+/// A name without a path ("bu00:") lists every file (psx-spx: "if path is omitted after the
+/// device, the current directory will be used"; SotN's file select relies on it).
 pub fn first_file(sys: &mut System, name: &[u8], at: u32) -> u32 {
-    let Some((slot, pat)) = split(name) else { return 0 };
+    let Some((slot, mut pat)) = split(name) else { return 0 };
+    if pat.is_empty() {
+        pat = b"*".to_vec();
+    }
     sys.kernel.card.find = Some((slot as u8, pat, 1));
     next_file(sys, at)
 }
@@ -564,6 +574,7 @@ mod tests {
         assert_eq!(rd_str(&sys, de, 0x14), b"BASLUS-00067DRAX00");
         assert_eq!((rd32(&sys, de + 0x14), rd32(&sys, de + 0x18)), (0x50, 0x4000));
         assert_eq!(next_file(&mut sys, de), 0);
+        assert_eq!(first_file(&mut sys, b"bu00:", de), de, "no path lists every file");
         // Read the second block back through a fresh handle.
         let fd = open(&mut sys, b"bu00:BASLUS-00067DRAX0?", 0x1);
         let f = sys.kernel.files[fd as usize].clone().unwrap();
@@ -572,6 +583,12 @@ mod tests {
         let out = 0x8003_0000;
         assert_eq!(transfer(&mut sys, fd, &f, out, 0x80, false), 0x80);
         assert_eq!(rd8(&sys, out + 5), ((0x2005 * 7) >> 3) as u8);
+        // A length that is not a multiple of 80h moves only its bytes and skips to the next sector.
+        wr8(&mut sys, out + 0x10, 0xEE);
+        let f = sys.kernel.files[fd as usize].clone().unwrap();
+        assert_eq!(transfer(&mut sys, fd, &OpenFile { pos: 0x2000, ..f }, out, 0x10, false), 0x10);
+        assert_eq!(rd8(&sys, out + 0x10), 0xEE, "nothing past the length");
+        assert_eq!(sys.kernel.files[fd as usize].as_ref().unwrap().pos, 0x2000 + 0x80 + 0x80);
         // Erase marks the chain deleted; the space is free again.
         assert_eq!(erase(&mut sys, name, false), 1);
         let c = &sys.sio0.cards[0];
