@@ -4,5 +4,5 @@
 #   tar -xJf font-misc-misc-1.1.3.tar.xz
 #   python scripts/make-krom.py font-misc-misc-1.1.3/k14.bdf fig-core/src/kernel/krom.bin
 79abe361f58bb21ade9f565898e486300ce1cc621d5285bec26e14b6a8618fed  font-misc-misc-1.1.3.tar.xz
-543015985a367edf09404a564b16058bf739ee035110e70505da91f482f7514  font-misc-misc-1.1.3/k14.bdf
+b543015985a367edf09404a564b16058bf739ee035110e70505da91f482f7514  font-misc-misc-1.1.3/k14.bdf
 0a6204130830977a5e78a572589a2c0426aa8c8d850262f7415a22a906d0c764 fig-core/src/kernel/krom.bin

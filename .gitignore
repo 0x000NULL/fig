@@ -11,6 +11,8 @@
 *.zip
 *.sav
 *.bin
+# ...except the BIOS character sets, built from the public-domain k14 font (scripts/krom-pin.txt)
+!fig-core/src/kernel/krom.bin
 # test-ROM payloads (our own, generated: see each ROM's Makefile)
 *.wav
 *.log
