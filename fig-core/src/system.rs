@@ -17,6 +17,14 @@ use crate::mdec::Mdec;
 use crate::sio::{self, Sio0};
 use crate::spu::Spu;
 use crate::timers::Timers;
+use crate::wq::WriteQueue;
+
+/// Bus cycles a queued store to RAM takes to be written out, fitted to ps1-tests
+/// dma/chain-looping's no-DMA loop (a volatile load and store of one word: 16,040 cycles on
+/// hardware for 1000 passes of 7 instructions).
+const RAM_WRITE_CYCLES: u32 = 8;
+/// A queued store to an internal register (unmeasured: the cost of a read).
+const IO_WRITE_CYCLES: u32 = 3;
 
 /// Video lines per NTSC frame, and CPU cycles per line in units of 1/2 cycle (2152.5).
 pub const NTSC_LINES: u32 = 263;
@@ -51,6 +59,8 @@ pub struct System {
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
     pub memctrl: [u32; 9],
     pub ram_size: u32,
+    /// The CPU's write queue (timing only).
+    pub wq: WriteQueue,
     /// CPU cycles since power-on.
     pub now: u64,
     next_event: u64,
@@ -88,6 +98,7 @@ impl System {
             spu_dma_at: u64::MAX,
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
+            wq: WriteQueue::default(),
             now: 0,
             next_event: 0,
             line: 0,
@@ -214,6 +225,48 @@ impl System {
             gap += com >> 8 & 0xF;
         }
         2 + units * strobe + (units - 1) * gap
+    }
+
+    /// The bus time a queued store to a device takes: like a read, with the Write Delay, and the
+    /// hold period (COM1) instead of the floating one between units. Unmeasured.
+    pub fn dev_write_cycles(&self, dev: usize, size: Size) -> u32 {
+        let d = self.memctrl[dev];
+        let com = self.memctrl[8];
+        let width = if d & (1 << 12) != 0 { 2 } else { 1 };
+        let units = (size as u32).div_ceil(width);
+        let strobe = (d & 0xF) + 1;
+        let mut gap = if d & (1 << 8) != 0 { (com & 0xF) + 1 } else { 1 };
+        if d & (1 << 9) != 0 {
+            gap += com >> 4 & 0xF;
+        }
+        2 + units * strobe + (units - 1) * gap
+    }
+
+    /// Waits (runs time on) until cycle `t`.
+    #[inline]
+    fn wait_until(&mut self, t: u64) {
+        if t > self.now {
+            self.advance((t - self.now) as u32);
+        }
+    }
+
+    /// Before a read from the bus: KSEG1 waits for the write queue to empty, anything else for
+    /// a queued store to the same word.
+    #[inline]
+    fn wq_before_read(&mut self, addr: u32) {
+        let t = if addr >> 29 == 5 { self.wq.flushed_at(self.now) } else { self.wq.read_at(self.now, addr & 0x1FFF_FFFC) };
+        self.wait_until(t);
+    }
+
+    /// A store to the bus goes into the write queue (KSEG1 waits for it to empty first).
+    #[inline]
+    fn wq_store(&mut self, addr: u32, cycles: u32) {
+        if addr >> 29 == 5 {
+            let t = self.wq.flushed_at(self.now);
+            self.wait_until(t);
+        }
+        let t = self.wq.push(self.now, addr & 0x1FFF_FFFC, cycles);
+        self.wait_until(t);
     }
 
     /// Advances time; runs any events that came due.
@@ -632,6 +685,10 @@ const OPEN_BUS: u32 = 0xFFFF_FFFF;
 
 impl Bus for System {
     fn fetch(&mut self, addr: u32) -> Result<u32, BusError> {
+        if addr >> 29 == 5 {
+            let t = self.wq.flushed_at(self.now);
+            self.wait_until(t);
+        }
         match region(addr) {
             Region::Ram(o) => {
                 self.advance(4);
@@ -663,6 +720,7 @@ impl Bus for System {
             Size::Half => 0xFFFF,
             Size::Word => 0xFFFF_FFFF,
         };
+        self.wq_before_read(addr);
         match region(addr) {
             // RAM: 5 cycles a load, any width (ps1-tests cpu/access-time: 5.21/5.3/5.14).
             Region::Ram(o) => {
@@ -716,6 +774,20 @@ impl Bus for System {
     }
 
     fn write(&mut self, addr: u32, value: u32, size: Size) -> Result<(), BusError> {
+        let cycles = match region(addr) {
+            Region::Ram(_) => RAM_WRITE_CYCLES,
+            Region::Bios(_) => self.dev_write_cycles(4, size),
+            Region::Other(0x1F80_1800..=0x1F80_1803) => self.dev_write_cycles(6, size),
+            Region::Other(0x1F80_1C00..=0x1F80_1FFF) => self.dev_write_cycles(5, size),
+            Region::Other(0x1F80_1000..=0x1F80_1BFF) => IO_WRITE_CYCLES,
+            Region::Other(0x1F00_0000..=0x1F7F_FFFF) => self.dev_write_cycles(2, size),
+            Region::Other(0x1FA0_0000..=0x1FBF_FFFF) => self.dev_write_cycles(3, size),
+            Region::Other(0x1F80_2000..=0x1F80_3FFF) => self.dev_write_cycles(7, size),
+            _ => 0,
+        };
+        if cycles != 0 {
+            self.wq_store(addr, cycles);
+        }
         match region(addr) {
             Region::Ram(o) => {
                 let o = o as usize;

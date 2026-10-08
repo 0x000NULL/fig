@@ -21,6 +21,7 @@ pub mod sio;
 pub mod spu;
 pub mod system;
 pub mod timers;
+pub mod wq;
 
 use boot::{BootError, BootInfo};
 use cpu::Cpu;

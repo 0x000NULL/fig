@@ -86,7 +86,19 @@ units the gap is COM0 + 1 with the recovery period, else 1, plus COM2 with the f
 A load costs 3 + units x strobe + gaps in all. That total is a fit to cpu/access-time on
 hardware: psx-spx gives the waveforms but not the CPU's own overhead. RAM is 5 cycles a load,
 the internal registers 3, the scratchpad 1. Instruction fetches are unchanged (RAM 5, BIOS 23).
-Writes go through the write queue and are not timed yet.
+
+**The write queue** (`fig-core/src/wq.rs`; psx-spx "Memory Map", "Write queue"). Four words,
+written out in order, and the CPU goes on after a store. A read of a word still in the queue
+waits until it is written. A fifth store waits for the oldest. Any KSEG1 access (load, store or
+fetch) waits for the queue to empty. Only the timing is modelled: a store takes effect when it is
+issued. How long each entry takes:
+- **RAM: 8 cycles.** This is a fit, with no measurement behind it: ps1-tests dma/chain-looping's
+  no-DMA loop (a volatile load and store of one word, 7 instructions) takes 16,040 cycles for
+  1000 passes on hardware. Fig: 16,056 (M6 13,064; with the M7 read costs and no queue,
+  11,064).
+- **Devices:** the read formula with Write Delay, and the hold period (COM1) in place of the
+  floating period. Unmeasured.
+- **Internal registers:** 3. Unmeasured.
 
 cpu/access-time, cycles a load (8 / 16 / 32-bit), Fig against hardware:
 
