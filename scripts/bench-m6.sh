@@ -7,12 +7,15 @@
 #
 #   scripts/bench-m6.sh ROMS      # ROMS: the folder holding the six disc folders (FIG_ROMS)
 #
-# Build first: cargo build --release -p fig-frontend
+# It builds the shipped profile first (`--profile dist`: fat LTO, one codegen unit, as release.yml
+# does). Do not bench `--release`: its 16 codegen units move whole rows by 7-14% on code layout
+# alone (M8: the texel hoist read -7 to -14% on the A18 under --release, +0.6 to +1.6% under dist).
 set -euo pipefail
 roms="${1:?usage: scripts/bench-m6.sh ROMS}"
 cd "$(dirname "$0")/.."
-fig=target/release/fig
-[ -x "$fig" ] || fig=target/release/fig.exe
+cargo build --profile dist -p fig-frontend
+fig=target/dist/fig
+[ -x "$fig" ] || fig=target/dist/fig.exe
 
 # frames | input script ("-" for none) | cue | expected hash | what is on screen at the end
 rows=(
