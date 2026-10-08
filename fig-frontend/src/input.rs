@@ -9,8 +9,7 @@
 //! so the mask stays whole (CORE-ABI v1.3).
 
 use crate::ui::input::{ButtonSet, KeyMap, MenuRoles, PadMap};
-#[cfg(test)]
-use basket_app::pads::stick_to_dpad;
+use basket_app::pads::{STICK_DEADZONE, stick_to_dpad};
 use gilrs::Button;
 use minifb::Key;
 
@@ -146,6 +145,19 @@ impl PadPause {
     }
 }
 
+/// The game's mask for a DualShock in analog mode: basket-app folds the left stick into the
+/// D-pad bits (the menus and the digital pad want that), but in analog mode the stick is its own
+/// input, so the arrows it would press are taken out. An arrow held on the D-pad in the same
+/// direction as the stick goes with them. Digital mode keeps the mask as it is.
+pub fn analog_mask(mask: u16, axes: [i16; 4], analog: bool) -> u16 {
+    if !analog {
+        return mask;
+    }
+    // back to gilrs's convention (+y up) for the fold
+    let (x, y) = (axes[0] as f32 / 32767.0, -(axes[1] as f32) / 32767.0);
+    mask & !stick_to_dpad(x, y, STICK_DEADZONE, &PSX_BUTTONS.roles)
+}
+
 /// Drop simultaneous opposite directions (possible when keyboard and pad disagree); the
 /// console's pad cannot report them and some games misbehave.
 pub fn sanitize(mask: u16) -> u16 {
@@ -234,6 +246,16 @@ mod tests {
         assert_eq!(stick_to_dpad(1.0, 0.0, 0.5, ROLES), RIGHT);
         assert_eq!(stick_to_dpad(-0.6, 0.9, 0.5, ROLES), LEFT | UP);
         assert_eq!(stick_to_dpad(0.0, -1.0, 0.5, ROLES), DOWN);
+    }
+
+    #[test]
+    fn analog_mode_takes_the_sticks_arrows_out() {
+        let held = LEFT | CROSS;
+        assert_eq!(analog_mask(held, [-30000, 0, 0, 0], false), held, "digital mode: the fold stays");
+        assert_eq!(analog_mask(held, [-30000, 0, 0, 0], true), CROSS, "analog mode: the stick's LEFT goes");
+        assert_eq!(analog_mask(UP | CROSS, [0, -30000, 0, 0], true), CROSS, "stick up (Y negative) was UP");
+        assert_eq!(analog_mask(held, [0, 0, -30000, 0], true), held, "the right stick never folds");
+        assert_eq!(analog_mask(held, [-1000, 0, 0, 0], true), held, "inside the deadzone the arrow is the D-pad's");
     }
 
     #[test]

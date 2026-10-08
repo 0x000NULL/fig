@@ -12,8 +12,8 @@ name = "fig"
 path = "src/main.rs"
 
 [dependencies]
-basket-app = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0" }
-basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0" }
+basket-app = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.6.0" }
+basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.6.0" }
 fig-core = { path = "../fig-core", features = ["savestate"] }
 fig-test = { path = "../fig-test" }
 anyhow = "1"
@@ -31,7 +31,7 @@ png = "0.18"
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
-basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0", features = ["testing"] }
+basket-ui = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.6.0", features = ["testing"] }
 
 [build-dependencies]
-basket-build = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.5.0" }
+basket-build = { git = "https://github.com/0x000NULL/fruit-basket", tag = "v0.6.0" }

@@ -64,20 +64,20 @@ pub fn game_title(rom: &Path) -> String {
     }
 }
 
-/// The gamepads' rumble strength for the DualShock's motors (small 0 or 255, large 0-255) with
-/// the Rumble setting `enabled`. basket-app drives both of a pad's motors at one strength, so
-/// it is the stronger of the two.
-pub fn rumble_strength(motors: [u8; 2], enabled: bool) -> f32 {
-    if enabled { motors[0].max(motors[1]) as f32 / 255.0 } else { 0.0 }
+/// The gamepads' motor strengths (strong, weak) for the DualShock's motors (small 0 or 255,
+/// large 0-255) with the Rumble setting `enabled`: the large motor is the strong (low-frequency)
+/// one, the small motor the weak (high-frequency) one (`Gamepads::set_rumble_dual`).
+pub fn rumble_strengths(motors: [u8; 2], enabled: bool) -> (f32, f32) {
+    if enabled { (motors[1] as f32 / 255.0, motors[0] as f32 / 255.0) } else { (0.0, 0.0) }
 }
 
 #[cfg(test)]
 #[test]
-fn rumble_is_the_stronger_motor() {
-    assert_eq!(rumble_strength([0, 0], true), 0.0);
-    assert_eq!(rumble_strength([0xFF, 0], true), 1.0, "the small motor is on or off");
-    assert_eq!(rumble_strength([0, 0x80], true), 128.0 / 255.0);
-    assert_eq!(rumble_strength([0xFF, 0x80], false), 0.0, "Settings › Rumble off");
+fn each_motor_drives_its_own() {
+    assert_eq!(rumble_strengths([0, 0], true), (0.0, 0.0));
+    assert_eq!(rumble_strengths([0xFF, 0], true), (0.0, 1.0), "the small motor is the weak one, on or off");
+    assert_eq!(rumble_strengths([0, 0x80], true), (128.0 / 255.0, 0.0), "the large one is the strong one");
+    assert_eq!(rumble_strengths([0xFF, 0x80], false), (0.0, 0.0), "Settings › Rumble off");
 }
 
 /// A loaded game and everything that runs it.
@@ -516,6 +516,8 @@ pub struct App {
     pub opts: RunOptions,
     pub canvas: Canvas,
     pub quit: bool,
+    /// Gamepad port 1's sticks after this pass's poll (`Gamepads::axes`), for the DualShock.
+    pub pad_axes: [i16; 4],
     /// Current slot (1..=8): what in-game F5/F7 act on; the last slot used in any menu.
     pub slot_cursor: u8,
     pub library: Library,
@@ -592,6 +594,7 @@ impl App {
             opts,
             canvas: Canvas::new(ui::tokens::layout::DESIGN_W, ui::tokens::layout::DESIGN_H, Fonts::new()),
             quit: false,
+            pad_axes: [0; 4],
             slot_cursor: 1,
             library,
             library_screen: LibraryScreen::new(),
@@ -783,12 +786,12 @@ impl App {
     }
 
     /// Push the current settings into the audio and the session; persist them.
-    /// The rumble strength for the pads after the frames just played (`Gamepads::set_rumble`).
-    /// `None` when no frame was played (paused, a menu, rewinding), so the pads stop by
-    /// themselves.
-    pub fn take_rumble(&mut self) -> Option<f32> {
+    /// The motor strengths (strong, weak) for the pads after the frames just played
+    /// (`Gamepads::set_rumble_dual`). `None` when no frame was played (paused, a menu,
+    /// rewinding), so the pads stop by themselves.
+    pub fn take_rumble(&mut self) -> Option<(f32, f32)> {
         let motors = self.session.as_mut()?.motors.take()?;
-        Some(rumble_strength(motors, self.settings.rumble))
+        Some(rumble_strengths(motors, self.settings.rumble))
     }
 
     pub fn apply_settings(&mut self) {
@@ -1160,7 +1163,9 @@ impl App {
         let playing = self.game_screen.mode == Mode::Playing;
         let rewinding = playing && !s.paused && rewind_held;
         s.set_paused(!playing);
-        s.set_buttons(if playing { input.game_mask } else { 0 });
+        let axes = if playing { self.pad_axes } else { [0; 4] };
+        s.set_buttons(if playing { crate::input::analog_mask(input.game_mask, axes, s.console.analog()) } else { 0 });
+        s.console.set_axes(axes);
         if rewinding {
             s.rewind_step();
         } else if !s.paused || self.step {

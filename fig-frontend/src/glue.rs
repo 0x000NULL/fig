@@ -70,6 +70,12 @@ pub fn card_path(cards_dir: &Path, rom: &Path) -> PathBuf {
     cards_dir.join(format!("{}.mcd", game_key(rom)))
 }
 
+/// A stick axis (-32768..32767, 0 = centre) as the pad's byte (00h..FFh, 80h = centre), as
+/// fig-ffi's `axis_byte` makes it.
+pub fn axis_byte(v: i16) -> u8 {
+    ((v >> 8) + 128) as u8
+}
+
 /// 0RGB -> BGR555 (the top 5 of each 8 bits).
 pub fn bgr555(p: u32) -> u16 {
     (((p >> 19) & 31) | ((p >> 11) & 31) << 5 | ((p >> 3) & 31) << 10) as u16
@@ -87,6 +93,10 @@ pub struct Console {
     /// runs, the bench and the compat checkpoints keep), and its analog mode is on.
     dualshock: bool,
     analog: bool,
+    /// The DualShock's sticks as the host holds them: left X, left Y, right X, right Y,
+    /// -32768..32767, 0 = centre, Y positive down (basket-app's `Gamepads::axes`, CORE-ABI's
+    /// convention).
+    axes: [i16; 4],
     /// The last frame, 0RGB, `frame_w` x `frame_h`.
     frame: Vec<u32>,
     frame_w: usize,
@@ -102,6 +112,7 @@ impl Console {
             buttons: 0,
             dualshock: false,
             analog: false,
+            axes: [0; 4],
             frame: Vec::new(),
             frame_w: 0,
             frame_h: 0,
@@ -129,7 +140,24 @@ impl Console {
         let pad = &mut self.psx.sys.sio0.pads[0];
         pad.dualshock = self.dualshock;
         pad.analog = self.dualshock && self.analog;
+        // The pad's byte order: right X, right Y, left X, left Y (centred axes give 80h, the
+        // core's default, so a host that never moves them changes nothing).
+        let [lx, ly, rx, ry] = self.axes.map(axis_byte);
+        pad.axes = [rx, ry, lx, ly];
         self.psx.set_buttons(self.buttons);
+    }
+
+    /// The sticks (`axes`' order and range). The pad reports them in analog mode.
+    pub fn set_axes(&mut self, axes: [i16; 4]) {
+        if self.axes != axes {
+            self.axes = axes;
+            self.apply_pad();
+        }
+    }
+
+    /// The DualShock's analog mode is on (the game's choice or the Analog button's).
+    pub fn analog(&self) -> bool {
+        self.dualshock && self.analog
     }
 
     /// Plugs a DualShock (true) or the digital pad into port 1. A new pad starts in digital mode.
