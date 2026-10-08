@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 — unreleased
 
 - CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the
   library.
