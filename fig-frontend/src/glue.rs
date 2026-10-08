@@ -75,13 +75,18 @@ pub fn bgr555(p: u32) -> u16 {
     (((p >> 19) & 31) | ((p >> 11) & 31) << 5 | ((p >> 3) & 31) << 10) as u16
 }
 
-/// A game in the frontend: the machine, the disc image it plays, the buttons the host holds for
-/// it (re-applied after every reset and state load, CORE-ABI's rule (d)) and its last picture.
+/// A game in the frontend: the machine, the disc image it plays, the host's inputs for it (the
+/// buttons, the controller kind and its analog mode, re-applied after every reset and state
+/// load, CORE-ABI's rule (d)) and its last picture.
 pub struct Console {
     pub psx: Psx,
     /// The disc image (or EXE) in the drive.
     pub image: PathBuf,
     buttons: u16,
+    /// Port 1 holds a DualShock (else the digital pad, fig-core's default, which the headless
+    /// runs, the bench and the compat checkpoints keep), and its analog mode is on.
+    dualshock: bool,
+    analog: bool,
     /// The last frame, 0RGB, `frame_w` x `frame_h`.
     frame: Vec<u32>,
     frame_w: usize,
@@ -91,7 +96,17 @@ pub struct Console {
 
 impl Console {
     pub fn new(psx: Psx, image: &Path) -> Console {
-        let mut c = Console { psx, image: image.to_path_buf(), buttons: 0, frame: Vec::new(), frame_w: 0, frame_h: 0, rgba: Vec::new() };
+        let mut c = Console {
+            psx,
+            image: image.to_path_buf(),
+            buttons: 0,
+            dualshock: false,
+            analog: false,
+            frame: Vec::new(),
+            frame_w: 0,
+            frame_h: 0,
+            rgba: Vec::new(),
+        };
         c.refresh_frame();
         c
     }
@@ -104,7 +119,44 @@ impl Console {
 
     pub fn run_frame(&mut self) {
         self.psx.run_frame();
+        // The game may switch the mode (config command 44h): the host's copy follows the pad.
+        self.analog = self.psx.sys.sio0.pads[0].analog;
         self.refresh_frame();
+    }
+
+    /// Hands the host's inputs to pad 1.
+    fn apply_pad(&mut self) {
+        let pad = &mut self.psx.sys.sio0.pads[0];
+        pad.dualshock = self.dualshock;
+        pad.analog = self.dualshock && self.analog;
+        self.psx.set_buttons(self.buttons);
+    }
+
+    /// Plugs a DualShock (true) or the digital pad into port 1. A new pad starts in digital mode.
+    pub fn set_dualshock(&mut self, on: bool) {
+        if self.dualshock != on {
+            self.dualshock = on;
+            self.analog = false;
+            self.apply_pad();
+        }
+    }
+
+    /// The DualShock's Analog button: switches its mode unless the game locked it. Returns
+    /// whether the analog mode is on afterwards, or `None` without a DualShock.
+    pub fn press_analog(&mut self) -> Option<bool> {
+        if !self.dualshock {
+            return None;
+        }
+        let pad = &mut self.psx.sys.sio0.pads[0];
+        pad.press_analog();
+        self.analog = pad.analog;
+        Some(self.analog)
+    }
+
+    /// The DualShock's motors as the game left them: small (0 or 255), large (0-255); zero for
+    /// the digital pad.
+    pub fn motors(&self) -> [u8; 2] {
+        if self.dualshock { self.psx.sys.sio0.pads[0].motors } else { [0, 0] }
     }
 
     /// Take the displayed picture from VRAM.
@@ -126,7 +178,7 @@ impl Console {
     /// The buttons held (pad 1, `input::PSX_BUTTONS` order).
     pub fn set_buttons(&mut self, mask: u16) {
         self.buttons = mask & crate::input::ALL;
-        self.psx.set_buttons(self.buttons);
+        self.apply_pad();
     }
 
     /// Power cycle: the same disc booted afresh; the memory cards (contents and dirty flags) and
@@ -141,7 +193,8 @@ impl Console {
             *new = c;
         }
         self.psx = psx;
-        self.psx.set_buttons(self.buttons);
+        self.analog = false;
+        self.apply_pad();
         self.refresh_frame();
         Ok(())
     }
@@ -174,7 +227,9 @@ impl Console {
     /// [`Console::load_state`] without taking the state's picture (run-ahead shows the later one).
     pub fn load_state_keep_picture(&mut self, data: &[u8]) -> Result<(), String> {
         self.psx.load_state(data)?;
-        self.psx.set_buttons(self.buttons);
+        // The state's analog mode is the game's (it may have set it); the kind is the host's.
+        self.analog = self.psx.sys.sio0.pads[0].analog;
+        self.apply_pad();
         Ok(())
     }
 
@@ -633,6 +688,36 @@ pub mod tests {
         assert_eq!(c.psx.sys.sio0.pads[0].buttons, crate::input::CROSS);
         assert_eq!(c.psx.sys.sio0.cards[0].data[128], 9, "the card stays across a power cycle");
         assert!(c.psx.sys.sio0.cards[0].dirty, "and is still owed to its file");
+    }
+
+    #[test]
+    fn the_dualshock_is_a_host_input() {
+        let mut c = console();
+        assert!(!c.psx.sys.sio0.pads[0].dualshock, "the digital pad until the app says otherwise");
+        assert_eq!(c.press_analog(), None, "the digital pad has no Analog button");
+        c.set_dualshock(true);
+        assert!(c.psx.sys.sio0.pads[0].dualshock && !c.psx.sys.sio0.pads[0].analog, "a new DualShock is in digital mode");
+        assert_eq!(c.press_analog(), Some(true));
+        c.run_frame();
+        assert!(c.psx.sys.sio0.pads[0].analog, "the mode holds across frames");
+        // a state keeps the game's mode, the host keeps the kind
+        let s = c.save_state();
+        assert_eq!(c.press_analog(), Some(false));
+        c.load_state(&s).unwrap();
+        assert!(c.psx.sys.sio0.pads[0].dualshock && c.psx.sys.sio0.pads[0].analog);
+        // the game locks the mode (44h, key 3): the button does nothing
+        c.psx.sys.sio0.pads[0].locked = true;
+        assert_eq!(c.press_analog(), Some(true));
+        c.psx.sys.sio0.pads[0].locked = false;
+        // a power cycle: still a DualShock, back in digital mode
+        c.reset().unwrap();
+        assert!(c.psx.sys.sio0.pads[0].dualshock && !c.psx.sys.sio0.pads[0].analog);
+        // the motors as the game set them; none on the digital pad
+        c.psx.sys.sio0.pads[0].motors = [0xFF, 0x40];
+        assert_eq!(c.motors(), [0xFF, 0x40]);
+        c.set_dualshock(false);
+        assert!(!c.psx.sys.sio0.pads[0].dualshock);
+        assert_eq!(c.motors(), [0, 0]);
     }
 
     #[test]

@@ -20,7 +20,7 @@ use crate::screens::game::{GameScreen, Mode, Outcome, View};
 use crate::screens::library::{LibraryOutcome, LibraryScreen};
 use crate::screens::settings::{SettingsCtx, SettingsOutcome, SettingsScreen};
 use crate::screens::states::{StatesCtx, StatesOutcome, StatesScreen};
-use crate::settings::{AudioMode, PictureSize, ResumeMode, Settings};
+use crate::settings::{AudioMode, Controller, PictureSize, ResumeMode, Settings};
 use crate::slots::{self, SlotSet};
 use crate::ui::fmt::frames_to_secs;
 use crate::ui::input::{KeyMap, PadMap, UiInput};
@@ -62,6 +62,22 @@ pub fn game_title(rom: &Path) -> String {
         Some(n) => n.title,
         None => rom.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "PlayStation".into()),
     }
+}
+
+/// The gamepads' rumble strength for the DualShock's motors (small 0 or 255, large 0-255) with
+/// the Rumble setting `enabled`. basket-app drives both of a pad's motors at one strength, so
+/// it is the stronger of the two.
+pub fn rumble_strength(motors: [u8; 2], enabled: bool) -> f32 {
+    if enabled { motors[0].max(motors[1]) as f32 / 255.0 } else { 0.0 }
+}
+
+#[cfg(test)]
+#[test]
+fn rumble_is_the_stronger_motor() {
+    assert_eq!(rumble_strength([0, 0], true), 0.0);
+    assert_eq!(rumble_strength([0xFF, 0], true), 1.0, "the small motor is on or off");
+    assert_eq!(rumble_strength([0, 0x80], true), 128.0 / 255.0);
+    assert_eq!(rumble_strength([0xFF, 0x80], false), 0.0, "Settings › Rumble off");
 }
 
 /// A loaded game and everything that runs it.
@@ -106,6 +122,9 @@ pub struct Session {
     /// The discs of this game's set in the library (`glue::discs_of`), the one in the drive
     /// among them.
     pub discs: Vec<PathBuf>,
+    /// The DualShock's motors after the last real frame played, until the app takes them for
+    /// the gamepads (`App::take_rumble`).
+    motors: Option<[u8; 2]>,
 }
 
 impl Session {
@@ -174,6 +193,7 @@ impl Session {
             resume_prompt: None,
             card_written,
             discs: vec![rom.to_path_buf()],
+            motors: None,
         })
     }
 
@@ -189,6 +209,7 @@ impl Session {
             self.resync();
         }
         self.console.run_frame();
+        self.motors = Some(self.console.motors());
         if self.rewind.enabled() && self.frames.is_multiple_of(REWIND_EVERY) {
             self.rewind.push(self.console.save_state());
         }
@@ -702,6 +723,8 @@ impl App {
         let card = crate::glue::card_path(&self.cards_dir, rom);
         let mut s = Session::new(rom, card, self.settings.audio, self.settings.audio_device.as_deref(), self.settings.volume)?;
         s.discs = crate::glue::discs_of(rom, self.library.entries());
+        // before a resume point loads: the state then keeps the game's analog mode
+        s.console.set_dualshock(self.settings.controller == Controller::Dualshock);
         s.autosave_frames = self.settings.autosave_frames;
         s.run_ahead = self.settings.run_ahead;
         s.set_rewind_seconds(self.settings.rewind_seconds);
@@ -760,6 +783,14 @@ impl App {
     }
 
     /// Push the current settings into the audio and the session; persist them.
+    /// The rumble strength for the pads after the frames just played (`Gamepads::set_rumble`).
+    /// `None` when no frame was played (paused, a menu, rewinding), so the pads stop by
+    /// themselves.
+    pub fn take_rumble(&mut self) -> Option<f32> {
+        let motors = self.session.as_mut()?.motors.take()?;
+        Some(rumble_strength(motors, self.settings.rumble))
+    }
+
     pub fn apply_settings(&mut self) {
         self.settings_dirty = false;
         self.opts.scale = match self.settings.picture {
@@ -768,6 +799,7 @@ impl App {
         };
         self.ff_limit = self.settings.ff_limit.factor();
         if let Some(s) = self.session.as_mut() {
+            s.console.set_dualshock(self.settings.controller == Controller::Dualshock);
             s.autosave_frames = self.settings.autosave_frames;
             s.run_ahead = self.settings.run_ahead;
             s.set_rewind_seconds(self.settings.rewind_seconds);
@@ -1064,6 +1096,7 @@ impl App {
                         Hotkey::LoadState | Hotkey::SaveStates if paused => Outcome::LoadStates,
                         Hotkey::FullScreen => Outcome::FullScreen,
                         Hotkey::SwapDisc => Outcome::SwapDisc,
+                        Hotkey::Analog => Outcome::Analog,
                         Hotkey::FrameStep if paused => {
                             self.step = true;
                             Outcome::None
@@ -1201,6 +1234,12 @@ impl App {
                     None => s.show_toast("This game has one disc"),
                 }
             }
+            Outcome::Analog => match s.console.press_analog() {
+                Some(true) => s.show_toast("Analog mode on"),
+                Some(false) if s.console.psx.sys.sio0.pads[0].locked => s.show_toast("The game holds the pad's mode"),
+                Some(false) => s.show_toast("Analog mode off"),
+                None => s.show_toast("The digital pad has no Analog button (Settings › Controller)"),
+            },
             Outcome::QuitToLibrary => {
                 self.quit_to_library();
                 return true;

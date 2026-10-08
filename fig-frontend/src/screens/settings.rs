@@ -15,7 +15,7 @@
 
 use crate::debug_ui::{Hotkey, HotkeyMap};
 use crate::input::bit;
-use crate::settings::{AudioMode, FfLimit, Pacing, PictureSize, ResumeMode, ScreenFit, Settings};
+use crate::settings::{AudioMode, Controller, FfLimit, Pacing, PictureSize, ResumeMode, ScreenFit, Settings};
 use crate::ui::canvas::{Canvas, Clip, round_rect_path, segs_to_path};
 use crate::ui::drawings::{self, Drawing, Geometry};
 use crate::ui::input::{Action, KeyMap, PadMap, UiInput, bindable, key_name, pad_button_name};
@@ -86,6 +86,8 @@ enum Item {
     Rewind,
     RunAhead,
     Resume,
+    Controller,
+    Rumble,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,12 +127,13 @@ struct TextEdit {
 }
 
 /// Hotkeys shown under "Emulator keys", in focus order (left column, then right).
-const HOT_LEFT: [(Hotkey, &str); 5] = [
+const HOT_LEFT: [(Hotkey, &str); 6] = [
     (Hotkey::Pause, "Pause"),
     (Hotkey::FrameStep, "Advance one frame"),
     (Hotkey::Screenshot, "Screenshot"),
     (Hotkey::SaveStates, "Save states"),
     (Hotkey::Rewind, "Rewind (hold)"),
+    (Hotkey::Analog, "Analog button"),
 ];
 const HOT_RIGHT: [(Hotkey, &str); 6] = [
     (Hotkey::SaveState, "Save state"),
@@ -239,6 +242,8 @@ fn option_labels(item: Item, ctx: &SettingsCtx) -> Vec<String> {
         Item::Rewind => s(&["Off", "5 s", "10 s", "30 s"]),
         Item::RunAhead => s(&["Off", "1 frame", "2 frames"]),
         Item::Resume => s(&["Ask", "Always", "Off"]),
+        Item::Controller => s(&["DualShock", "Digital"]),
+        Item::Rumble => s(&["On", "Off"]),
         Item::Device => {
             let mut v = vec!["Default".to_string()];
             v.extend(ctx.audio_devices.iter().cloned());
@@ -268,6 +273,8 @@ fn option_selected(item: Item, ctx: &SettingsCtx) -> Option<usize> {
         Item::Rewind => [0, 5, 10, 30].iter().position(|&n| n == st.rewind_seconds),
         Item::RunAhead => Some(st.run_ahead.min(2) as usize),
         Item::Resume => Some(st.resume as usize),
+        Item::Controller => Some(st.controller as usize),
+        Item::Rumble => Some(usize::from(!st.rumble)),
         Item::Autosave => match st.autosave_frames {
             60 => Some(0),
             300 => Some(1),
@@ -339,7 +346,7 @@ impl SettingsScreen {
             }
             1 => {
                 let mut v: Vec<Item> = (0..st.library_folders.len()).map(Item::Folder).collect();
-                v.extend([Item::AddFolder, Item::Device, Item::Audio, Item::Pacing, Item::FfLimit, Item::RunAhead]);
+                v.extend([Item::AddFolder, Item::Controller, Item::Rumble, Item::Device, Item::Audio, Item::Pacing, Item::FfLimit, Item::RunAhead]);
                 v
             }
             _ => vec![Item::Autosave, Item::OpenFolder, Item::Rewind, Item::Resume],
@@ -453,6 +460,8 @@ impl SettingsScreen {
             Item::Rewind => st.rewind_seconds = [0, 5, 10, 30][i.min(3)],
             Item::RunAhead => st.run_ahead = i.min(2) as u8,
             Item::Resume => st.resume = [ResumeMode::Ask, ResumeMode::Always, ResumeMode::Off][i.min(2)],
+            Item::Controller => st.controller = [Controller::Dualshock, Controller::Digital][i.min(1)],
+            Item::Rumble => st.rumble = i == 0,
             Item::Device => {
                 if i == 0 {
                     st.audio_device = None;
@@ -1295,7 +1304,23 @@ impl SettingsScreen {
         if self.is_focus(Item::AddFolder) {
             self.focus_rect = Some((0, R { x: fx, y: y1 - 2.0, w: fw, h: 26.0 }));
         }
-        y1 + 46.0
+        let mut y = y1 + 46.0;
+        y += page_title(cv, x, y, "Controller") - 4.0;
+        let analog = hot_key(ctx.hotkeys, Hotkey::Analog).map(key_name).unwrap_or_else(|| "the Analog key".into());
+        let pad_desc = format!("What port 1 holds. {analog} is the DualShock's Analog button; it starts in digital mode.");
+        y = self.option_item(cv, ctx, Item::Controller, 2, "Controller", &pad_desc, r, y, 0);
+        y = self.option_item(
+            cv,
+            ctx,
+            Item::Rumble,
+            3,
+            "Rumble",
+            "A DualShock game's vibration shakes your gamepad, when it has motors.",
+            r,
+            y,
+            0,
+        );
+        y + 12.0
     }
 
     fn page_sound_timing(&mut self, cv: &mut Canvas, ctx: &SettingsCtx, r: R) -> f32 {
@@ -1306,7 +1331,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Device,
-            2,
+            4,
             "Audio device",
             "Where the sound goes. Default follows the system's choice.",
             r,
@@ -1317,7 +1342,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Audio,
-            3,
+            5,
             "Audio",
             "On plays sound. Muted keeps the device open but plays silence. Off opens no device.",
             r,
@@ -1328,7 +1353,7 @@ impl SettingsScreen {
             cv,
             ctx,
             Item::Pacing,
-            4,
+            6,
             "Pacing",
             "Audio-clocked keeps sound and picture in step; wall clock ignores the sound buffer.",
             r,
@@ -1339,12 +1364,12 @@ impl SettingsScreen {
             "Normally the sound sets the pace. {} switches fast forward on and off; it runs up to this speed.",
             key_name(ctx.hotkeys.fast_forward)
         );
-        y = self.option_item(cv, ctx, Item::FfLimit, 5, "Fast-forward limit", &ff_desc, r, y, 1);
+        y = self.option_item(cv, ctx, Item::FfLimit, 7, "Fast-forward limit", &ff_desc, r, y, 1);
         y = self.option_item(
             cv,
             ctx,
             Item::RunAhead,
-            6,
+            8,
             "Run-ahead",
             "Shows the game a frame or two ahead, so it answers your buttons sooner. Costs CPU.",
             r,
@@ -1496,13 +1521,13 @@ mod tests {
             scr.update(&act(Action::Up), &mut ctx);
         }
         assert_eq!(scr.focus[0], 0, "clamped at the top");
-        // left page first (14 buttons x keyboard + pad, fast-forward, 11 emulator keys), then the
+        // left page first (14 buttons x keyboard + pad, fast-forward, 12 emulator keys), then the
         // right page
         let items = scr.items(&ctx);
-        assert_eq!(items.len(), 28 + 1 + 11 + 3);
-        assert_eq!(items[40], Item::Picture);
-        assert_eq!(&items[41..], &[Item::Fit, Item::Volume]);
-        for _ in 0..40 {
+        assert_eq!(items.len(), 28 + 1 + 12 + 3);
+        assert_eq!(items[41], Item::Picture);
+        assert_eq!(&items[42..], &[Item::Fit, Item::Volume]);
+        for _ in 0..41 {
             scr.update(&act(Action::Down), &mut ctx);
         }
         assert_eq!(scr.current_item(&ctx), Some(Item::Picture));
@@ -1513,6 +1538,7 @@ mod tests {
         scr.update(&act(Action::NextPage), &mut ctx);
         assert_eq!(scr.spread(), 1);
         assert_eq!(scr.current_item(&ctx), Some(Item::AddFolder), "no folders yet");
+        assert_eq!(&scr.items(&ctx)[..3], &[Item::AddFolder, Item::Controller, Item::Rumble], "the Controller section follows the folders");
         scr.update(&act(Action::NextPage), &mut ctx);
         assert_eq!(scr.spread(), 2);
         scr.update(&act(Action::NextPage), &mut ctx);
@@ -1656,6 +1682,25 @@ mod tests {
         scr.update(&act(Action::Down), &mut ctx);
         scr.update(&act(Action::Right), &mut ctx);
         assert_eq!(ctx.settings.resume, ResumeMode::Always);
+    }
+
+    #[test]
+    fn controller_and_rumble() {
+        let mut fx = Fix::new();
+        let mut scr = SettingsScreen::new();
+        let mut ctx = fx.ctx();
+        scr.update(&act(Action::NextPage), &mut ctx);
+        assert_eq!((ctx.settings.controller, ctx.settings.rumble), (Controller::Dualshock, true), "the defaults");
+        assert_eq!(option_labels(Item::Controller, &ctx), vec!["DualShock", "Digital"]);
+        goto(&mut scr, &mut fx, Item::Controller);
+        let mut ctx = fx.ctx();
+        assert_eq!(scr.update(&act(Action::Right), &mut ctx), SettingsOutcome::Changed);
+        assert_eq!(ctx.settings.controller, Controller::Digital);
+        goto(&mut scr, &mut fx, Item::Rumble);
+        let mut ctx = fx.ctx();
+        assert_eq!(scr.update(&act(Action::Right), &mut ctx), SettingsOutcome::Changed);
+        assert!(!ctx.settings.rumble);
+        assert_eq!(option_selected(Item::Rumble, &ctx), Some(1));
     }
 
     #[test]

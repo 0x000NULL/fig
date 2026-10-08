@@ -195,6 +195,10 @@ fn run(cli: &Cli) -> Result<()> {
         }
         app.render(&mut video)?;
         app.pace();
+        // after the frames this pass played (fast forward plays several)
+        if let Some(strength) = app.take_rumble() {
+            pads.set_rumble(strength);
+        }
     }
     let size = video.windowed_size();
     app.shutdown(size);

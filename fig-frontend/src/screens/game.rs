@@ -204,6 +204,8 @@ pub enum Outcome {
     SetFit(ScreenFit),
     /// Put the next disc of the set in the drive.
     SwapDisc,
+    /// The DualShock's Analog button.
+    Analog,
     QuitToLibrary,
     FullScreen,
     /// The resume question's answer: true = resume.

@@ -102,6 +102,17 @@ impl FfLimit {
     }
 }
 
+/// What is plugged into port 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Controller {
+    /// SCPH-1200: the digital pad's buttons, an analog mode (the Analog key) and two motors.
+    #[default]
+    Dualshock,
+    /// SCPH-1080: buttons only.
+    Digital,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioMode {
@@ -166,7 +177,7 @@ pub enum Pacing {
 }
 
 /// Every [`Hotkey`], in the order the settings file lists them.
-pub const ALL_HOTKEYS: [Hotkey; 12] = [
+pub const ALL_HOTKEYS: [Hotkey; 13] = [
     Hotkey::Pause,
     Hotkey::FrameStep,
     Hotkey::DumpIo,
@@ -179,6 +190,7 @@ pub const ALL_HOTKEYS: [Hotkey; 12] = [
     Hotkey::Rewind,
     Hotkey::SwapDisc,
     Hotkey::FullScreen,
+    Hotkey::Analog,
 ];
 
 /// Settings-file name of a hotkey.
@@ -196,6 +208,7 @@ pub fn hotkey_id(h: Hotkey) -> &'static str {
         Hotkey::Rewind => "rewind",
         Hotkey::SwapDisc => "swap_disc",
         Hotkey::FullScreen => "full_screen",
+        Hotkey::Analog => "analog",
     }
 }
 
@@ -277,6 +290,10 @@ pub struct Settings {
     pub resume: ResumeMode,
     /// The library tab last shown.
     pub library_tab: LibraryTab,
+    /// The controller in port 1.
+    pub controller: Controller,
+    /// DualShock games shake the gamepad (when it has motors).
+    pub rumble: bool,
     /// Remembered window size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<(u32, u32)>,
@@ -307,6 +324,8 @@ impl Default for Settings {
             run_ahead: 0,
             resume: ResumeMode::Ask,
             library_tab: LibraryTab::All,
+            controller: Controller::Dualshock,
+            rumble: true,
             window: None,
             extra: Hidden::default(),
             cli: Hidden::default(),
@@ -315,7 +334,7 @@ impl Default for Settings {
 }
 
 /// Every key this version writes.
-const KNOWN_KEYS: [&str; 17] = [
+const KNOWN_KEYS: [&str; 19] = [
     "picture",
     "screen",
     "ff_limit",
@@ -332,6 +351,8 @@ const KNOWN_KEYS: [&str; 17] = [
     "run_ahead",
     "resume",
     "library_tab",
+    "controller",
+    "rumble",
     "window",
 ];
 

@@ -31,6 +31,8 @@ pub enum Hotkey {
     SwapDisc,
     /// F11: full screen on and off
     FullScreen,
+    /// F8: the DualShock's Analog button (its analog mode on and off)
+    Analog,
 }
 
 /// Default hotkeys; `HotkeyMap` carries the live (rebindable) copy.
@@ -48,6 +50,7 @@ pub const HOTKEYS: &[(Key, Hotkey)] = &[
     (Key::Backspace, Hotkey::Rewind),
     (Key::F3, Hotkey::SwapDisc),
     (Key::F11, Hotkey::FullScreen),
+    (Key::F8, Hotkey::Analog),
 ];
 
 /// Live hotkey bindings (Settings can change them).
