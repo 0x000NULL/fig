@@ -163,10 +163,12 @@ impl Psx {
         self.sys.cdrom.close_lid(disc);
     }
 
-    /// The sound made since the last call, appended to `out`: 44.1 kHz stereo frames, one per
-    /// 768 CPU cycles (unread frames past two seconds are dropped).
+    /// The sound made so far and not yet taken, appended to `out`: 44.1 kHz stereo frames, one
+    /// per 768 CPU cycles, up to [`spu::BATCH`] samples behind the CPU (unread frames past two
+    /// seconds are dropped). It does not run the SPU: when the host drains must not change the
+    /// emulation (the SPU interrupt's timing), so the SPU runs only on its schedule and on the
+    /// guest's accesses.
     pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
-        self.sys.sync_spu();
         self.sys.spu.drain(out);
     }
 

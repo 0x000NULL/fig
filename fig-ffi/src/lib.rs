@@ -15,8 +15,9 @@
 //! Buttons, pad kinds, the analog mode, axes and card insertion are host inputs: the core keeps
 //! the last values the app set and re-applies them after a reset and a state load.
 //!
-//! Sound: the SPU's 44.1 kHz output, resampled to 48 kHz (Catmull-Rom, three input samples of
-//! latency) and paced exactly: 48000 stereo frames per emulated second.
+//! Sound: the SPU's 44.1 kHz output, resampled to 48 kHz (Catmull-Rom, 35 input samples of
+//! latency: the SPU runs up to 32 samples behind the CPU) and paced exactly: 48000 stereo frames
+//! per emulated second.
 //!
 //! # Safety
 //!
@@ -45,6 +46,8 @@ pub const ABI_MINOR: u32 = 3;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What `fb_fig_audio_read` produces.
 pub const SAMPLE_RATE: u32 = 48_000;
+/// Input samples the resampler lags the CPU by: the SPU's batch plus the interpolation's three.
+const RESAMPLE_DELAY: u64 = fig_core::spu::BATCH + 3;
 /// The audio ring keeps at most this many stereo frames (200 ms); older ones are dropped.
 pub const AUDIO_CAP: usize = SAMPLE_RATE as usize / 5;
 /// The largest frame: 640 x 512 (the widest dot clock, VRAM's height).
@@ -476,7 +479,7 @@ impl FbCore {
             self.made += 1;
         }
         // Keep the four inputs the next output can use.
-        let keep_from = (self.made * 147 / 160).saturating_sub(4);
+        let keep_from = (self.made * 147 / 160).saturating_sub(RESAMPLE_DELAY + 1);
         while self.in_base < keep_from && !self.input.is_empty() {
             self.input.pop_front();
             self.in_base += 1;
@@ -486,8 +489,9 @@ impl FbCore {
         self.convert_frame();
     }
 
-    /// 48 kHz frame `k`: at input time k * 147/160, three samples late so its four neighbours
-    /// have all been made (output k is due at cycle k * CPU_HZ/48000, when input k * 147/160 is).
+    /// 48 kHz frame `k`: at input time k * 147/160, `RESAMPLE_DELAY` samples late so its four
+    /// neighbours have all been made (output k is due at cycle k * CPU_HZ/48000, when input
+    /// k * 147/160 is, and the SPU runs up to a batch behind).
     fn resample(&self, k: u64) -> [i16; 2] {
         const T: i64 = 160;
         let pos = k * 147;
@@ -497,7 +501,8 @@ impl FbCore {
             let j = i - self.in_base as i64;
             if j < 0 { [0, 0] } else { self.input.get(j as usize).copied().unwrap_or([0, 0]) }
         };
-        let (x0, x1, x2, x3) = (at(p - 4), at(p - 3), at(p - 2), at(p - 1));
+        let d = RESAMPLE_DELAY as i64;
+        let (x0, x1, x2, x3) = (at(p - d - 1), at(p - d), at(p - d + 1), at(p - d + 2));
         let mut out = [0i16; 2];
         for c in 0..2 {
             let (a, b, d, e) = (x0[c] as i64, x1[c] as i64, x2[c] as i64, x3[c] as i64);

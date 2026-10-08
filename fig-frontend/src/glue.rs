@@ -644,7 +644,9 @@ pub mod tests {
             c.drain_audio(&mut out);
         }
         let want = c.psx.cycles() as f64 * crate::config::AUDIO_RATE as f64 / fig_core::CPU_HZ as f64;
-        assert!((out.len() as f64 - want).abs() <= 2.0, "{} vs {want}", out.len());
+        // The SPU runs on its own schedule, up to one batch behind the CPU (Psx::drain_audio).
+        let lag = fig_core::spu::BATCH as f64;
+        assert!(out.len() as f64 <= want + 1.0 && out.len() as f64 >= want - lag - 1.0, "{} vs {want}", out.len());
     }
 
     #[test]

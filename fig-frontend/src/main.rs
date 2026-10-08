@@ -106,7 +106,7 @@ fn headless(cli: &Cli) -> Result<()> {
     Ok(())
 }
 
-/// `--bench N`: N frames unpaced (the picture taken and the silence drained every frame, as when
+/// `--bench N`: N frames unpaced (the picture taken and the sound drained every frame, as when
 /// playing), then one line: title, frames, emulated fps, speed against the console, the worst
 /// frame time (overall and after frame 60), the 99th and 99.9th percentile frame times after
 /// frame 60, the frame hash.
@@ -121,7 +121,8 @@ fn bench(cli: &Cli) -> Result<()> {
     let t0 = Instant::now();
     let mut last = t0;
     for f in 1..=frames {
-        console.set_buttons(script.buttons(f)?);
+        // fig-test's frame numbering: frame f's buttons come from script frame f - 1.
+        console.set_buttons(script.buttons(f - 1)?);
         console.run_frame();
         console.drain_audio(&mut sound);
         sound.clear();

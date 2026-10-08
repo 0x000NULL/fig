@@ -561,8 +561,20 @@ impl System {
         let mut addr = self.dma.ch[n].madr & 0x1F_FFFC;
         let mut words = 0;
         let to_device = self.dma.ch[n].to_device();
-        // Guard against a looping list (a game bug; psx-spx: the DMA would run forever).
+        // A list that loops back on itself would run forever (psx-spx; ps1-tests
+        // dma/chain-looping). On hardware the CPU runs between nodes and a game can still mend
+        // the list while the GPU walks it; Fig's transfer is instant (M7), so it stops at the
+        // first node it can prove repeats (Brent's cycle detection: constant memory, at most a
+        // few laps), as well as after 1M nodes.
+        let (mut mark, mut lap, mut power) = (u32::MAX, 0u32, 1u32);
         for _ in 0..0x10_0000 {
+            if addr == mark {
+                break;
+            }
+            lap += 1;
+            if lap == power {
+                (mark, lap, power) = (addr, 0, power * 2);
+            }
             let header = self.ram_word(addr);
             let count = header >> 24;
             words += 1;

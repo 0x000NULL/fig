@@ -49,7 +49,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
 | ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
-| ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing |
+| ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing. From M6 a looping list stops at the first node Fig can prove repeats (Brent's cycle detection) instead of after 1M nodes: Tekken 3's KO scene builds one (frames 2704-2713 of `tekken3-fight.toml`), which cost 600 ms of host time a frame. On hardware the CPU runs between list nodes while the GPU draws, so the game may mend the list mid-walk; Fig's instant transfer cannot (M7) |
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
 | ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
 
@@ -216,7 +216,7 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | |
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
-| Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA) |
+| Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`) |
 
 ## CD-ROM: read errors (M5)
 
