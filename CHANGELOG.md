@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the
+  library.
+
 ## v0.2.0 — 2026-10-08
 
 - **Save states from v0.1.x won't load.** The machine's timing changed, so the state format did

@@ -421,7 +421,7 @@ pub fn system_tag() -> &'static str {
 /// discs open with, before most attract modes).
 pub const CAPTURE_FRAMES: u32 = 1200;
 
-/// The library's view of the PS1: `.cue`, `.iso` and PS-X EXE files (a lone `.bin` is left out:
+/// The library's view of the PS1: `.cue`, `.chd`, `.iso` and PS-X EXE files (a lone `.bin` is left out:
 /// beside its cue sheet it would be listed twice), the boot file's serial, slot pictures, and
 /// title captures run headless.
 pub struct PsxPlatform;
@@ -433,7 +433,7 @@ pub fn art_from_frame(fb: &[u16]) -> Art {
 
 impl Platform for PsxPlatform {
     fn extensions(&self) -> &'static [&'static str] {
-        &["cue", "iso", "exe", "psx", "psexe"]
+        &["cue", "chd", "iso", "exe", "psx", "psexe"]
     }
 
     fn probe(&self, path: &Path) -> RomInfo {
@@ -591,6 +591,23 @@ pub mod tests {
         let (info, tag) = PsxPlatform.probe_system(&cue);
         assert_eq!((info.code.as_str(), tag.as_str(), info.save.as_str()), ("SLUS-12345", "psx", "card"));
         assert_eq!(info.rom_len, fs::metadata(dir.join("Hello (World).bin")).unwrap().len(), "the cue's files");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chd_is_listed_and_boots() {
+        let dir = temp_dir("chd");
+        let cue = hello_disc(&dir, "Hello (World)");
+        let chd = fig_test::chd::chd_from_disc(&mut fig_test::open_disc(&cue).unwrap()).unwrap();
+        let sub = dir.join("chd");
+        fs::create_dir_all(&sub).unwrap();
+        let path = sub.join("Hello (World).chd");
+        fs::write(&path, &chd).unwrap();
+        assert!(PsxPlatform.extensions().contains(&"chd"));
+        let (info, tag) = PsxPlatform.probe_system(&path);
+        assert_eq!((info.code.as_str(), tag.as_str()), ("SLUS-12345", "psx"), "the boot file's serial, as from the cue");
+        assert_eq!(info.rom_len, chd.len() as u64, "the CHD's own size");
+        assert_eq!(Console::open(&path).unwrap().code(), "SLUS-12345");
         let _ = fs::remove_dir_all(&dir);
     }
 
