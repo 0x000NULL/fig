@@ -161,6 +161,13 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA) |
 
+## CD-ROM: GetID's region (M5)
+
+GetID reports "SCEx" with the licence sector's region (psx-spx "CDROM Disk Format": line 2 at
+20h is "Sony Computer Entertainment Amer" + "  ica", "... Euro" + " pe", or "... Inc."), matched
+as a whole 32-byte line. Until M5 it searched the text for "America"/"Europe", which the split
+words never contain, so every disc answered SCEI; all pinned checkpoints passed both ways.
+
 ## Kernel patches (M5)
 
 Games patch the BIOS kernel through B(56h) GetC0Table / B(57h) GetB0Table (psx-spx "Patches",
