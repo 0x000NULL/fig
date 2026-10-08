@@ -83,6 +83,21 @@ shot = [
 ]
 
 [[title]]
+name = "ff7-battle"
+cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue"
+boot = { path = "SCUS_941.63;1", pc = "800110c0" }
+# M7: ff7-opening.toml continued into the first battle (tests/inputs/ff7-battle.toml): Barret's
+# lines, the walk up the platform, two Shinra MPs, the fight won, back on the field.
+input = "ff7-battle.toml"
+shot = [
+    { frame = 13350, name = "mps-arrive", hash = "9a5dfc0c3c2c0c10" },
+    { frame = 13900, name = "command-menu", hash = "abae2ce14a63b710" },
+    { frame = 14400, name = "mp-defeated", hash = "8d2e1bea0bd0a347" },
+    { frame = 15300, name = "victory", hash = "da99da3285886d11" },
+    { frame = 15600, name = "field-after", hash = "9980eaf356fc2d98" },
+]
+
+[[title]]
 name = "ff7-disc2"
 cue = "Final Fantasy VII (USA) (Disc 2)/Final Fantasy VII (USA) (Disc 2).cue"
 boot = { path = "SCUS_941.64;1", pc = "800110c0" }

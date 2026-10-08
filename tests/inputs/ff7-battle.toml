@@ -1,0 +1,45 @@
+# ff7-battle.toml: tests/inputs/ff7-opening.toml, then the first battle.
+# Final Fantasy VII disc 1, scripted on the pad from a cold boot: CROSS during the opening
+# credits brings up the title (the Buster Sword; the kernel's C(06h) patch decoys keep the
+# game's early-card-IRQ patch harmless), UP to NEW GAME, CIRCLE (US FF7 confirms with
+# CIRCLE) starts the opening FMV: the starfield, Aerith, Midgar (M5: MDEC + XA streaming).
+
+[[step]]
+at = 1500
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 1900
+buttons = ["UP"]
+frames = 6
+[[step]]
+at = 2000
+buttons = ["CIRCLE"]
+frames = 6
+
+# ff7-battle.toml continues: CIRCLE advances Barret's lines ("C'mon newcomer"), Cloud walks up the
+# platform (UP-LEFT, then UP) until two Shinra MPs run in and the first battle starts; CIRCLE
+# (Attack, then the target) every half second wins it.
+[[step]]
+at = 10800
+buttons = ["CIRCLE"]
+frames = 4
+every = 60
+until = 12600
+
+[[step]]
+at = 12700
+buttons = ["UP", "LEFT"]
+frames = 120
+
+[[step]]
+at = 12820
+buttons = ["UP"]
+frames = 1200
+
+[[step]]
+at = 14000
+buttons = ["CIRCLE"]
+frames = 4
+every = 30
+until = 16000

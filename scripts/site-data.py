@@ -37,6 +37,7 @@ STATUS = {
     "crash": ("in-game", "N. Sanity Beach"),
     "spyro": ("in-game", "the Artisans world: Nestor freed"),
     "ff7-disc1": ("in-game", "the opening movie over Midgar into the bombing mission"),
+    "ff7-battle": ("in-game", "the opening into the first battle, won"),
     "ff7-disc2": ("menus", "a New Game on disc 2 asks for disc 1, and the swap is accepted"),
     "ff7-disc3": ("nothing", "not run yet"),
     "mgs-disc1": ("boots", "the opening briefing"),
