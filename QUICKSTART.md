@@ -57,4 +57,9 @@ state never rolls the memory card back.
 
 ## What runs
 
-`docs/COMPAT.md` lists every game and test checked. Sound comes with the SPU (not in this build).
+`docs/COMPAT.md` lists every game and test checked. Sound is the console's own: the SPU's 24
+voices with reverb, CD audio tracks and XA streamed music and speech, at 44.1 kHz. The volume and
+the output device are in *Settings › Controls · Screen & sound*.
+
+The desktop player plugs in a digital pad (the SCPH-1080) in port 1; the analog DualShock, its
+sticks and rumble come with the mobile apps.
