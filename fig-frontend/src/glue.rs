@@ -675,7 +675,7 @@ pub mod tests {
         let cards = Path::new("D:/cards");
         assert_eq!(card_path(cards, &m3u), card_path(cards, &d2));
         // the library lists the playlist and hides the discs it names
-        let lib = scan_collect(&[dir.clone()], &[], &PsxPlatform);
+        let lib = scan_collect(std::slice::from_ref(&dir), &[], &PsxPlatform);
         let hidden = discs_in_playlists(&lib);
         let shown: Vec<_> = lib.iter().filter(|e| !hidden.contains(&same_file_key(&e.path))).map(|e| e.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(shown, vec!["Hello (World).m3u".to_string()]);
