@@ -75,7 +75,28 @@ pub struct Gpu {
     /// GPUSTAT bit 31 (and bit 13 in interlace), from the video timing.
     pub odd_line: bool,
     pub field: bool,
+    /// Drawing time owed since the system last took it, in thousandths of a CPU cycle.
+    pub draw_cost: u64,
 }
+
+/// Drawing time per pixel in thousandths of a CPU cycle, fitted to ps1-tests gpu/bandwidth on
+/// hardware (320x240 primitives, 400 each): flat 0.535 (Rectangle 0.533, Polygon quad 0.541),
+/// semi-transparent 0.81 (0.80, 0.816), textured 1.06 (a 4-bit sprite, semi-transparent or
+/// not), and 2.80 for a 15-bit texture (the scaled quad). 8-bit textures are unmeasured and
+/// cost as 4-bit. psx-spx: "GPU polygon rendering time is unknown".
+pub(crate) fn draw_cost(textured: bool, depth: u32, semi: bool) -> u64 {
+    match (textured, depth, semi) {
+        (true, 2, _) => 2800,
+        (true, _, _) => 1060,
+        (false, _, true) => 810,
+        (false, _, false) => 535,
+    }
+}
+
+/// Fill (GP0(02h)) and VRAM-to-VRAM copy (GP0(80h)) time per pixel, the same units: 0.085 and
+/// 1.34 (gpu/bandwidth's FillScreen and vramToVram).
+const FILL_COST: u64 = 85;
+const COPY_COST: u64 = 1340;
 
 impl Default for Gpu {
     fn default() -> Gpu {
@@ -115,6 +136,7 @@ impl Default for Gpu {
             mode: 0,
             vram_2mb: false,
             odd_line: false,
+            draw_cost: 0,
             field: false,
         };
         g.gp1(0);
@@ -451,6 +473,7 @@ impl Gpu {
         let w = (((size & 0x3FF) + 0xF) & !0xF) as usize;
         let h = ((size >> 16) & 0x1FF) as usize;
         let px = ((c >> 3) & 0x1F) | ((c >> 11) & 0x1F) << 5 | ((c >> 19) & 0x1F) << 10;
+        self.draw_cost += (w * h) as u64 * FILL_COST;
         for y in 0..h {
             let row = (y0 + y) % VRAM_H * VRAM_W;
             for x in 0..w {
@@ -468,6 +491,7 @@ impl Gpu {
         let w = (((size & 0xFFFF).wrapping_sub(1) & 0x3FF) + 1) as usize;
         let h = ((((size >> 16) & 0xFFFF).wrapping_sub(1) & 0x1FF) + 1) as usize;
         let mut row = [0u16; VRAM_W];
+        self.draw_cost += (w * h) as u64 * COPY_COST;
         for y in 0..h {
             let (srow, drow) = ((sy + y) % VRAM_H * VRAM_W, (dy + y) % VRAM_H * VRAM_W);
             for (x, r) in row.iter_mut().enumerate().take(w) {

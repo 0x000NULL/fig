@@ -191,6 +191,40 @@ double, so it probably includes a speed change that psx-spx does not time. The d
 rate on that console is 1.2% faster than psx-spx's exact figure (psx-spx's own measured average
 is 0.2% faster); Fig keeps the exact one, which CD-DA and XA streaming need.
 
+## GPU drawing time (M7)
+
+The GPU now takes time to draw. Each pixel inside the drawing area adds its mode's cost; fills
+and VRAM-to-VRAM copies add theirs per pixel (`gpu::draw_cost`). The total becomes a busy time
+after each GP0 word, from the CPU or from a DMA unit. While it runs, GPUSTAT bit 26 (ready for
+a command) and bit 28 (ready for a DMA block, and with it DMA direction 2's request, bit 25)
+read 0, and a GPU list node waits for the node before it to be drawn. Commands still take
+effect when they arrive; only the timing waits. psx-spx: "GPU polygon rendering time is
+unknown".
+
+Costs per pixel, in CPU cycles, fitted to gpu/bandwidth (320x240 primitives, 400 of each):
+flat 0.535, semi-transparent 0.81, textured 1.06 (4-bit; semi-transparent or not), a 15-bit
+texture 2.80, fill 0.085, VRAM-to-VRAM copy 1.34. A VRAM-to-CPU DMA block costs 1.5 cycles a
+word, not 1.
+
+| Row | Hardware (hblanks) | Fig M7 | Fig M6 |
+|---|---|---|---|
+| vramToCpu | 15,770 | 16,124 | 12,556 |
+| cpuToVram | 12,195 | 12,553 | 12,554 |
+| vramToVram | 19,132 | 19,162 | 43 |
+| FillScreen GP0(2) | 1,216 | 1,276 | 67 |
+| Rectangle | 7,603 | 7,700 | 70 |
+| Rectangle (semitransparent) | 11,455 | 11,626 | 71 |
+| Rectangle textured | 15,138 | 15,195 | 71 |
+| Polygon quad | 7,727 | 7,713 | 81 |
+| Polygon quad (semi) | 11,648 | 11,638 | 83 |
+| Polygon quad textured | 39,938 | 40,012 | 55 |
+| Polygon quad (1/4 off screen) | 5,845 | 5,804 | 82 |
+| Polygon quad (1/2 off screen) | 3,968 | 3,895 | 82 |
+
+Unmeasured, so not modelled: per-primitive setup time, Gouraud shading (costs as flat),
+8-bit textures (cost as 4-bit), lines (cost per pixel like polygons), and the texture cache's
+dependence on the UV pattern (the 15-bit row is one stretched quad).
+
 **Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
 eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
 MR)". Fig always ORs C0C0h (what cpu/io-access-bitwidth reads); the 8080h case, and which lengths
@@ -235,7 +269,7 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 | ps1-tests gpu/mask-bit | PASS | psx.log |
 | ps1-tests gpu/transparency | PASS | under its rule (agreed 2026-10-07): the drawn 320x240 equals the dump (all four blend modes) and the rest of Fig's VRAM is black. The program clears all of VRAM first (clearScreenColor's four fills, 512x256 three times and 3F1h->400h wide once, all survive GP0(02h)'s size masking; `gpu::tests::fill_masking`), yet the dump is white outside 320x240: it was not taken from this program's state (perhaps an older build whose single 1024x512 clear masked to nothing) |
 | ps1-tests gpu/lines | PASS | under its rule (agreed 2026-10-07): exact except 64 masked pixels, the last segment of each gouraud polyline, whose end colour the program never sets (`setRGB2` twice, no `setRGB3`), so it comes from the stack. The mask is the two 32-pixel diagonals from (150,140) and (210,140), count asserted |
-| ps1-tests gpu/bandwidth | M7 | runs to Done; prints draw timings (Fig's GPU draws in zero time) |
+| ps1-tests gpu/bandwidth | M7: all rows within 5% | draw timings within 2% but FillScreen (+4.9%), cpuToVram (+2.9%) and vramToCpu (+2.2%). M6 drew in zero time (43-83 hblanks for 1,216-39,938). See "GPU drawing time (M7)" |
 | ps1-tests gpu/benchmark | M4 | renders the scene like the reference screenshot (text aside: its frame times); interactive, needs the pad |
 | ps1-tests gpu/version-detect | runs | reports GPU version 2 (no reference) |
 | ps1-tests gpu/animated-triangle | runs | no reference |

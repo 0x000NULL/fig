@@ -78,6 +78,8 @@ pub struct System {
     dma_bus_until: u64,
     /// Words moved by the stepped transfer, for the DRAM refresh (a cycle per 16 words).
     dma_refresh: u32,
+    /// The GPU is drawing until then (GPUSTAT bits 26 and 28 read 0; list DMA waits).
+    gpu_busy_until: u64,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
     pub memctrl: [u32; 9],
     pub ram_size: u32,
@@ -124,6 +126,7 @@ impl System {
             dma_gap: 0,
             dma_bus_until: 0,
             dma_refresh: 0,
+            gpu_busy_until: 0,
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
             wq: WriteQueue::default(),
@@ -386,7 +389,7 @@ impl System {
             // A word read at 1F801800h repeats HSTS four times (psx-spx "Misc").
             0x800..=0x803 => u32::from_ne_bytes([self.cdrom.read8(0); 4]),
             0x810..=0x813 => self.gpu.read(),
-            0x814..=0x817 => self.gpu.status(),
+            0x814..=0x817 => self.gpu_status(),
             0x820..=0x823 => {
                 let v = self.mdec.read();
                 self.try_dma(dma::MDEC_IN);
@@ -452,7 +455,10 @@ impl System {
                 self.cdrom.write8(phys & 3, v as u8, self.now, &mut self.irq);
                 self.reschedule();
             }
-            0x810 => self.gpu.gp0(v),
+            0x810 => {
+                self.gpu.gp0(v);
+                self.gpu_settle(self.now);
+            }
             0x820 => {
                 self.mdec.write(word);
                 self.try_dma(dma::MDEC_IN);
@@ -546,6 +552,7 @@ impl System {
             dma::PIO => 20,
             _ => 1,
         };
+        self.gpu_settle(self.now);
         self.advance((words * per_word + words / 16).max(1));
         if c.sync_mode() == 1 && self.dma.ch[n].bcr >> 16 != 0 {
             return; // paused on the device's request, blocks still to go
@@ -565,7 +572,11 @@ impl System {
         };
         let c = self.dma.ch[n];
         // A unit starts on time: the CPU's accesses fit into the gaps between units (cpu_bus).
-        let t = self.dma_step_at;
+        // A list node waits for the GPU to finish drawing the one before it.
+        let mut t = self.dma_step_at;
+        if n == dma::GPU && c.sync_mode() == 2 {
+            t = t.max(self.gpu_busy_until);
+        }
         self.dma_step_at = u64::MAX;
         if !c.busy() || !self.dma.enabled(n) {
             self.dma_run = None; // stopped by the CPU (CHCR or DPCR)
@@ -585,7 +596,10 @@ impl System {
                 self.dma_words(n, bs);
                 self.dma.ch[n].bcr = ((ba - 1) & 0xFFFF) << 16 | (c.bcr & 0xFFFF);
                 // Two refresh cycles per 16 words here (fitted: blocks of 16 to 128 words).
-                (bs as u64 + 2 * self.refresh(bs), DMA_BLOCK_CYCLES, ba == 1)
+                // Reading VRAM takes 1.5 cycles a word (fitted to gpu/bandwidth's vramToCpu;
+                // writes take 1).
+                let words = if n == dma::GPU && !c.to_device() { (bs as u64 * 3).div_ceil(2) } else { bs as u64 };
+                (words + 2 * self.refresh(bs), DMA_BLOCK_CYCLES, ba == 1)
             }
             2 => {
                 let addr = c.madr & 0x1F_FFFC;
@@ -615,9 +629,32 @@ impl System {
             }
         };
         self.dma_bus_until = t + bus;
+        self.gpu_settle(t);
         self.dma_finishing = last;
         self.dma_gap = if last { 0 } else { gap };
         self.dma_step_at = self.dma_bus_until + self.dma_gap;
+    }
+
+    /// Turns the GPU's drawing since the last call into busy time from cycle `t`.
+    fn gpu_settle(&mut self, t: u64) {
+        if self.gpu.draw_cost >= 1000 {
+            let c = self.gpu.draw_cost / 1000;
+            self.gpu.draw_cost %= 1000;
+            self.gpu_busy_until = self.gpu_busy_until.max(t) + c;
+        }
+    }
+
+    /// GPUSTAT: while the GPU draws, not ready for a command (bit 26) nor a DMA block (bit 28,
+    /// and DMA direction 2's request, bit 25).
+    fn gpu_status(&self) -> u32 {
+        let mut s = self.gpu.status();
+        if self.now < self.gpu_busy_until {
+            s &= !(1 << 26 | 1 << 28);
+            if s >> 29 & 3 == 2 {
+                s &= !(1 << 25);
+            }
+        }
+        s
     }
 
     /// The DRAM refresh cycles `words` more words of the stepped transfer cost.
