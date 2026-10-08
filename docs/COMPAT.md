@@ -369,23 +369,152 @@ blocks and which stops and unmaps the motors. A digital pad answers only 42h (th
 /ACK for anything else). Not modelled: the config watchdog (a pad not read for about a second
 resets to digital with the motors locked) and the 5Ah byte turning 00h after a player's mode
 switch. Unit tests: `sio::tests::the_dualshock_config_protocol_and_rumble`,
-`a_digital_pad_has_no_config_mode`. The desktop frontend plugs in a digital pad (no sticks or
-motors in v0.1.0); the mobile apps get both through CORE-ABI v1.3.
+`a_digital_pad_has_no_config_mode`. The mobile apps get the sticks and motors through CORE-ABI
+v1.3. The desktop player plugs in a DualShock from v0.2.0 (Settings › Controller; F8 is the
+Analog button) and, on basket v0.6.0, its sticks (`Gamepads::axes`; in analog mode the left
+stick's D-pad fold is taken out of the game's mask) and both motors (`set_rumble_dual`, the large
+motor strong, the small weak): not yet checked on a real pad. The headless harness, the bench
+and compat keep the digital pad.
 
-## Titles
+## Per game (M8)
 
-All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pinned in
-`tests/compat.toml`.
+One section per title: its status (the launcher's word, as `scripts/site-data.py` publishes it),
+the disc (serial, the data file's sha1 from `FIG_ROMS/MANIFEST`, the boot file and entry PC
+pinned in `tests/compat.toml`, SYSTEM.CNF's stack), what has been played, its checkpoints in
+`tests/compat.toml` (name and frame; every shot reviewed on a contact sheet
+before it was pinned), the memory card, and what is known to differ.
 
-| Title | Boot file | Entry | Stack (SYSTEM.CNF) | Notes |
-|---|---|---|---|---|
-| Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Frames ~444-1050 are its Konami logo movie, `/LOGO15XA.STR` (MDEC + XA, interleaved Form2, read in mode C0h): black until M5, **plays from M5** (silent until the SPU, M6); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660. **M4: playable on the pad, and a save survives a reboot** (`sotn-save`, `tests/inputs/sotn-save.toml`, cold boot, no states): the prologue won, Alucard through the Entrance (Death scene included) to the first save room; UP at the GTE-drawn crystal saves BASLUS-00067DRAX00 (1 block); `reboot_at = 36600`; file select lists it (A / Entrance / lv 2 / 0:07:59 / 2.8%) and CROSS loads it back into the save room. Seven shots, reviewed and pinned 2026-10-07 |
-| Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
-| Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
-| Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It) | `SCES_014.38;1` | 80060D10h | 801FFFF0h | **M7: PAL, in play** (`spyro-pal`, spyro-play.toml's input unchanged: SCEE's "presents", the title with its language line, the intro, Artisans, Nestor freed) (6 shots, reviewed and pinned 2026-10-08). See "PAL (M7)" |
-| Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | **M7: the first battle, won** (`ff7-battle`, `tests/inputs/ff7-battle.toml`: the opening, Barret's lines, the walk up the platform, two Shinra MPs, Attack until the results, back on the field; 5 shots, reviewed and pinned 2026-10-08) |
-| Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M7: in play** in the dock (`mgs-dock`, `tests/inputs/mgs-dock.toml`: the menu, NORMAL, the dock opening, Campbell's voiced codec call, then Snake walking north and west; 7 shots, reviewed and pinned 2026-10-08). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
-| Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`). **M7: an Arcade fight to its end** (`tests/inputs/tekken3-ko.toml`, 5 shots: the fight, a KO, round 2, the second KO, the game over screen). Arcade picks the opponent itself, and the M7 timing changed whom: Jin, who wins (M6: Nina; on the branch before the GPU list fix, Eddy). The KO scene's command lists now run node by node with the CPU between them; none in this run is a looping list |
+**No title has a per-game hack.** Every one runs on the same core with no game-code switch:
+nothing in fig-core compares a serial, a title or a game's code bytes (the serials in its source
+are test fixtures). The behaviours a game first needed are general rules, listed in their own
+sections and named here (the kernel patch decoys, the card driver's open points, the kernel
+following a game's own PCB). Runs start from power-on (direct boot, Fig's HLE kernel, no BIOS)
+with the core's digital pad, as the headless harness and the bench always use.
+
+### Castlevania: Symphony of the Night (USA)
+
+SLUS-00067, sha1 f967119e006695a59a6442237f9fc7c7811cf7bf (track 1). `SLUS_000.67;1` (BOOT
+without a backslash), entry 80010DFCh, stack 801FFF00h; two files, data and CD-DA. **In-game.**
+- `sotn`, no input: the Konami logo movie, `/LOGO15XA.STR` (MDEC and XA, interleaved Form2,
+  read in mode C0h; logo-rocks 500, logo-letters 700, logo-mark 850), then the title (1200).
+- `sotn-save` (`sotn-save.toml`, the M4 exit): the prologue won (prologue-hydro-storm 10950),
+  Alucard through the Entrance (alucard-gate 22000, the Death scene: death 30300) to the first
+  save room (save-room-crystal 35260); UP at the GTE-drawn crystal saves (save-coffin 35500).
+- **The card, across a reboot:** checked. The save is BASLUS-00067DRAX00 (one block);
+  `reboot_at = 36600` powers off and boots again with the card; the file select lists it (A /
+  Entrance / lv 2 / 0:07:59 / 2.8%; file-select-save 38700) and CROSS loads it back into the save
+  room (loaded-save-room 39800). Two card-driver choices psx-spx leaves open were made on SotN
+  (Memory cards): `firstfile2("bu00:")` with no name lists every file, and its 2B8h listing read
+  moves only the bytes it asks for.
+- Bench row 1 (`sotn-save.toml`, 12200 frames: Richter against Dracula's second form).
+- **Differences:** from the M7 timing, Alucard has 11 hearts instead of 15 from the Death scene
+  on, and the file select shows 0 gold, not 50 (Checkpoint differences). Not differences from
+  hardware that anyone has measured: the route's fights play out a little differently.
+
+### Crash Bandicoot (USA)
+
+SCUS-94900, sha1 61ff4c9e8dcfb9e5d94d37f66330b69d08d6c914. `SCUS_949.00;1`, entry 8003E018h,
+stack 801FFFF0h; one file. **In-game.**
+- `crash` (`crash-play.toml`, the M5 exit): into N. Sanity Beach (drop-in 2900), a crate jump
+  (crate-jump 3160), a spin (spin 3260), down the jungle path (jungle-path 3400).
+- **The card:** not checked across a reboot (Crash saves at the end of a level; no level is
+  finished by script).
+- Bench row 2 (`crash-play.toml`, 3400 frames; its end is the jungle-path shot).
+- **Differences:** none known.
+
+### Spyro the Dragon (USA)
+
+SCUS-94228, sha1 cf3ce6bedeb89dfbc40990336180f3b9b0f40d9f. `SCUS_942.28;1`, entry 8005B8E0h,
+stack 801FFFF0h; one file. **In-game.**
+- `spyro` (`spyro-play.toml`, the M5 exit): a new game through the intro into the Artisans world
+  (artisans 5400), the walk to the statue (statue 5800), Nestor freed (rescued-nestor 6030,
+  nestor 6300).
+- **The card:** the new game creates its save file, which is how the card driver's asynchronous
+  write rule was settled (Memory cards: Spyro loops while `write` returns non-zero after an
+  async open). Not checked across a reboot.
+- Bench row 3 (`spyro-play.toml`, 6300 frames).
+- **Differences:** none known. Its PAL release has its own section below.
+
+### Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It)
+
+SCES-01438, sha1 52bba2f6a7eec6ac7dc4d08de13a01b0bbce30b6. `SCES_014.38;1`, entry 80060D10h,
+stack 801FFFF0h. **In-game, PAL.** The M7 PAL title; its region, video mode and timing are under
+"PAL (M7)".
+- `spyro-pal` (`spyro-play.toml` unchanged, `pal = true`: compat.rs checks the GetID letter
+  SCEE, the GPU's PAL mode, GPUSTAT bit 20 and the 30-frame mean frame length at every shot):
+  SCEE's "presents" (sce-europe 100), the title with its language line (title-language 1700),
+  Artisans (artisans 4100), the statue (statue 5100), Nestor freed (rescued-nestor 5900,
+  nestor 6300).
+- **The card:** as the USA release; not checked across a reboot.
+- **Differences:** frames run at 50.215 Hz, not a real PAL console's 49.76 Hz (a known deviation,
+  by design: PAL mode on an NTSC console's video clock, as CORE-ABI v1.3 freezes
+  it). The intro is shorter in frames at 50 Hz, so a few of the script's START taps land in play
+  and pause and resume the game (4300-4700). It displays 512 x 256 (the USA release 512 x 240).
+
+### Final Fantasy VII (USA), discs 1-3
+
+SCUS-94163, -94164, -94165; sha1 1f890164ac4daeba07def64bb5b636bfaa1d3ab9 (disc 1),
+9b8456c661722b032e24f2596840b06ea5cbdd46 (disc 2), 0d9614fcd1288bbff2c53e690c6f626d3ac28fd0
+(disc 3). `SCUS_941.63;1` / `.64;1` / `.65;1`, entry 800110C0h, stack 801FFF00h; one file a disc.
+**In-game.**
+- `ff7-disc1` (`ff7-opening.toml`): the title (1950), the opening movie over Midgar (aerith
+  5200, basket 6000, loveless-street 6600, reactor 7200), the title card (7800).
+- `ff7-battle` (`ff7-battle.toml`, M7): Barret's lines and the walk up the platform, two Shinra
+  MPs (mps-arrive 13350), the command menu (command-menu 13900), Attack until they fall
+  (mp-defeated 14800), the results (victory 15200), back on the field (field-after 15600).
+- `ff7-disc2` (`ff7-disc2-swap.toml`, M7): disc 2 booted cold, New Game asks for disc 1
+  (title 1950, insert-disc-1 2390), `swap` at 2400 puts disc 1 in, and the game goes on into its
+  opening (disc-1-starfield 3600, disc-1-aerith 5600). Disc swap (M4) has the drive's side.
+- `ff7-disc3`: the boot file is pinned; no shots yet.
+- **The card:** not checked across a reboot (the route reaches no save point). FF7 runs psx-spx's
+  "elo2" early card IRQ patch at 80048B44h when its title comes up; it lands on the C(06h) decoy
+  (Kernel patches).
+- Bench row 4 (`ff7-opening.toml`, 7200 frames: the reactor).
+- **Differences:** from the M7 timing, the results read EXP 642 and level 7 (v0.1.1: 610, level
+  6), and disc 2's "insert disc 1" artwork differs (the game picks it). Its movies go through the
+  MDEC, which is close to the hardware's output but not bit-exact (MDEC, the ratcheting floors of
+  `fig-test/tests/mdec.rs`). One frame of the opening movie runs 2 lines short (PAL (M7), why
+  compat.rs checks a 30-frame mean).
+
+### Metal Gear Solid (USA) (v1.1), discs 1-2
+
+SLUS-00594 and SLUS-00776; sha1 37498e6598ce4eabf00630b6a9197b20861e55a0 (disc 1),
+d6edfd60a375c10087eacebd709419950c8995ad (disc 2). `slus_005.94;1` / `slus_007.76;1` (a lower-case
+BOOT path: names compare case-insensitively), entry 8009B9B0h, stack 801FFFF0h. **In-game.**
+- `mgs-disc1`, no input (M6): the Konami logo (konami 300), "A Hideo Kojima Game" (kojima 1800),
+  the opening briefing (discovery 3600, big-boss 4400, nuclear-weapon 4800), with sound.
+- `mgs-dock` (`mgs-dock.toml`, M7): the menu (menu-new-game 2550), NORMAL (game-level 2900), the
+  dock opening (dock-opening 5100), Campbell's voiced codec call (codec 9000), then Snake in play,
+  walking north and west (dock-play 11450, walk-north 11560, walk-west 11760).
+- `mgs-disc2` (`mgs-disc2-swap.toml`, M7): disc 2 booted cold asks for disc 1 (insert-disc-1
+  3790, press-start-prompt 3900), `swap` at 3800, and START goes on into the dock opening and the
+  codec call on disc 1 (disc-1-dock-opening 7000, disc-1-codec 9000).
+- **The card:** not checked across a reboot (MGS saves by codec; not scripted).
+- What it first needed, all general: it runs its own cooperative scheduler on its own PCB and TCB
+  array and switches tasks by writing that PCB from an interrupt handler, so the HLE kernel reads
+  the current TCB, the TCBs and the EvCBs through the table of tables at every use (Kernel and
+  system); its cop0r13 and GetConf patches land on the C(06h) and GetConf decoys, and its card
+  delay patch writes into Fig's BIOS window, where writes are ignored (Kernel patches).
+- The DualShock: MGS drives the motors (the config protocol, DualShock (M6)); the desktop's rumble
+  is on the hand-play list.
+- Bench row 5 (no input, 6000 frames: the opening briefing).
+- **Differences:** from the M7 timing, the Konami logo at 300 is a darker point of its fade, and
+  at 3600 the "nuclear weapons disposal facility" subtitle is already up.
+
+### Tekken 3 (USA)
+
+SLUS-00402, sha1 68f32a8657376cb4d4504c160fd5e8ae4a4f18d6 (track 1). `TEKKEN3\SLUS_004.02;1`
+(the boot file in a subdirectory), entry 80079C70h, stack 801FFFF0h; three files, data and two
+CD-DA. **In-game.**
+- `tekken3` (`tekken3-ko.toml`, M7): START skips the intro movie, CROSS picks Arcade and
+  Xiaoyu; an Arcade fight to its end: the fight (fight 3000), a KO (ko 3300), round 2 (round-2
+  3900), the second KO (ko-2 5700), the game-over screen (game-over 6300).
+- **The card:** not checked across a reboot (Tekken 3 saves its options and records; not
+  scripted).
+- Bench row 6 (`tekken3-fight.toml`, 3600 frames), the slowest row: its command lists keep the
+  rasteriser and the DMA busy, and they run node by node with the CPU between them (DMA timing).
+- **Differences:** Arcade picks the opponent itself, and timing decides whom: Jin now, who wins
+  (M6: Nina; Eddy on the M7 branch before the GPU list fix). None of its lists in this run loops.
 
 ## PAL (M7)
 
@@ -498,9 +627,8 @@ in and not scripted.
 `Psx::swap_disc` opens the door (the door-open error with 08h; every stat bit but shell open and
 error clears), holds it open for 60 frames, and closes it on the new disc; stat bit 4 stays set
 until a Nop after the door closes (psx-spx "Status code", "Nop"; test
-`the_door_latches_shell_open_until_a_nop_after_it_closes`). **Not yet tried on a multi-disc
-title:** FF7 and MGS are not past their intros (M5). The 60-frame hold is Fig's choice, not
-hardware's. A second swap during the hold replaces the waiting disc; with the door already open
+`the_door_latches_shell_open_until_a_nop_after_it_closes`). The 60-frame hold is Fig's choice,
+not hardware's. A second swap during the hold replaces the waiting disc; with the door already open
 (`open_lid`) a swap closes it at once (agreed with IOS for CORE-ABI v1.3).
 
 ## Copy protection
