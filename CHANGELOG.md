@@ -4,6 +4,8 @@
 
 - CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the
   library.
+- `.m3u` playlists: a multi-disc game listed in one is a single library entry, and F3 puts its
+  next disc in the drive.
 
 ## v0.2.0 — 2026-10-08
 
