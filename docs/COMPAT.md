@@ -647,6 +647,16 @@ until a Nop after the door closes (psx-spx "Status code", "Nop"; test
 not hardware's. A second swap during the hold replaces the waiting disc; with the door already open
 (`open_lid`) a swap closes it at once (agreed with IOS for CORE-ABI v1.3).
 
+## Disc images: CHD (M8)
+
+The desktop reads CHD v5 through the chd crate (CLEAN-ROOM), each track a virtual file behind
+`SectorSource`. Tested: fig-test/tests/chd.rs (the test disc and SotN-shaped layouts, stored and
+unstored pregaps, the boot frame) and a full SotN conversion for the v1.0 kit (all 248,015
+sectors identical to the cue/bin, the title at its pinned hash). All of it uses fig-test's
+uncompressed writer: **compressed CHD decode (chdman's zlib, LZMA, FLAC, Huffman codecs) is
+covered only by the chd crate's own tests.** A chdman-made fixture of fig-test-disc (MIT) is
+owed; the hand-play tries a chdman `createcd` file meanwhile.
+
 ## Copy protection
 
 LibCrypt and similar checks are out of scope; any title that hits one is listed here.
