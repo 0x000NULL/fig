@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.2.0 — unreleased
+## v0.2.0 — 2026-10-08
 
 - **Save states from v0.1.x won't load.** The machine's timing changed, so the state format did
   too: the player says a slot is from an older version and starts the game fresh. Memory-card
