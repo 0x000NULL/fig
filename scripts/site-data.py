@@ -47,6 +47,7 @@ STATUS = {
     "mgs-disc2": ("menus", "a New Game on disc 2 asks for disc 1, and the swap is accepted"),
     "mgs-dock": ("in-game", "the dock, in play after the first codec call"),
     "tekken3": ("in-game", "an Arcade fight"),
+    "tekken3-save": ("menus", "options saved to the memory card, and loaded after a reboot"),
 }
 
 

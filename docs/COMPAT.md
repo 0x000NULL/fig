@@ -400,8 +400,9 @@ without a backslash), entry 80010DFCh, stack 801FFF00h; two files, data and CD-D
 - `sotn-save` (`sotn-save.toml`, the M4 exit): the prologue won (prologue-hydro-storm 10950),
   Alucard through the Entrance (alucard-gate 22000, the Death scene: death 30300) to the first
   save room (save-room-crystal 35260); UP at the GTE-drawn crystal saves (save-coffin 35500).
-- **The card, across a reboot:** checked. The save is BASLUS-00067DRAX00 (one block);
-  `reboot_at = 36600` powers off and boots again with the card; the file select lists it (A /
+- **The card, across a reboot:** checked. The save is BASLUS-00067DRAX00 (one block, named by
+  `card_file`: compat.rs finds it in the card's directory at the reboot); `reboot_at = 36600`
+  powers off and boots again with the card; the file select lists it (A /
   Entrance / lv 2 / 0:07:59 / 2.8%; file-select-save 38700) and CROSS loads it back into the save
   room (loaded-save-room 39800). Two card-driver choices psx-spx leaves open were made on SotN
   (Memory cards): `firstfile2("bu00:")` with no name lists every file, and its 2B8h listing read
@@ -431,7 +432,13 @@ stack 801FFFF0h; one file. **In-game.**
   nestor 6300).
 - **The card:** the new game creates its save file, which is how the card driver's asynchronous
   write rule was settled (Memory cards: Spyro loops while `write` returns non-zero after an
-  async open). Not checked across a reboot.
+  async open). **Not checked across a reboot** (M8, the evidence): Spyro has no save menu (the
+  pause menu is Continue / Options / Inventory / Quit Game; Options is sound, music, speakers
+  and camera), and its card is byte-identical from the new game's file through freeing Nestor
+  and a second dragon (Delbin) and through Quit Game, which goes back to the intro. Booted again
+  with that card, the title lists the file's three slots all EMPTY. Its save point lies past
+  the scripted route (three tries for a level portal from Nestor's statue found none; the route
+  was not extended).
 - Bench row 3 (`spyro-play.toml`, 6300 frames).
 - **Differences:** none known. Its PAL release has its own section below.
 
@@ -489,7 +496,9 @@ BOOT path: names compare case-insensitively), entry 8009B9B0h, stack 801FFFF0h. 
 - `mgs-disc2` (`mgs-disc2-swap.toml`, M7): disc 2 booted cold asks for disc 1 (insert-disc-1
   3790, press-start-prompt 3900), `swap` at 3800, and START goes on into the dock opening and the
   codec call on disc 1 (disc-1-dock-opening 7000, disc-1-codec 9000).
-- **The card:** not checked across a reboot (MGS saves by codec; not scripted).
+- **The card:** not checked across a reboot. MGS saves by codec with Mei Ling (140.96), who is
+  not reachable at the dock: from `mgs-dock`'s end the codec's memory lists CAMPBELL only, and
+  140.96 tuned by hand answers NO RESPONSE. Past v1.0.
 - What it first needed, all general: it runs its own cooperative scheduler on its own PCB and TCB
   array and switches tasks by writing that PCB from an interrupt handler, so the HLE kernel reads
   the current TCB, the TCBs and the EvCBs through the table of tables at every use (Kernel and
@@ -509,8 +518,15 @@ CD-DA. **In-game.**
 - `tekken3` (`tekken3-ko.toml`, M7): START skips the intro movie, CROSS picks Arcade and
   Xiaoyu; an Arcade fight to its end: the fight (fight 3000), a KO (ko 3300), round 2 (round-2
   3900), the second KO (ko-2 5700), the game-over screen (game-over 6300).
-- **The card:** not checked across a reboot (Tekken 3 saves its options and records; not
-  scripted).
+- `tekken3-save` (`tekken3-save.toml`, M8): **the card, across a reboot: checked**, the second
+  engine to have it. Option Mode's Game Option set to HARD and 3 fights (game-option-hard 1400),
+  saved from Memory Card's Card Save with START (card-save-prompt 1880, save-ok 2000; the card
+  then holds BASLUS-00402TEKKEN-3, `card_file`); `reboot_at = 2400` powers off and boots again
+  with the card (title-after-reboot 2950), and Tekken 3 loads its file at boot by itself (Auto
+  Save is NO; no Card Load): Game Option shows HARD and 3, not the defaults MEDIUM and 2
+  (loaded-game-option 3350). Tekken 3 writes the card before it saves, so compat.rs's written
+  flag alone passed a take whose save never ran; `card_file` fails it ("no card file
+  BASLUS-00402TEKKEN-3 at the reboot (frame 2400); the cards hold []").
 - Bench row 6 (`tekken3-fight.toml`, 3600 frames), the slowest row: its command lists keep the
   rasteriser and the DMA busy, and they run node by node with the CPU between them (DMA timing).
 - **Differences:** Arcade picks the opponent itself, and timing decides whom: Jin now, who wins

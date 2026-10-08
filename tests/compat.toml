@@ -28,6 +28,7 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 # the card and loaded (tests/inputs/sotn-save.toml). Reviewed and pinned 2026-10-07.
 input = "sotn-save.toml"
 reboot_at = 36600
+card_file = "BASLUS-00067DRAX00"
 shot = [
     { frame = 10950, name = "prologue-hydro-storm", hash = "6845772d0a41fec9" },
     { frame = 22000, name = "alucard-gate", hash = "419f997a156468fa" },
@@ -179,6 +180,24 @@ shot = [
     { frame = 3900, name = "round-2", hash = "5b8550271004e1b7" },
     { frame = 5700, name = "ko-2", hash = "cf0139df65b81567" },
     { frame = 6300, name = "game-over", hash = "b712aca1582ecd77" },
+]
+
+[[title]]
+name = "tekken3-save"
+cue = "Tekken 3 (USA)/Tekken 3 (USA).cue"
+boot = { path = "TEKKEN3\\SLUS_004.02;1", pc = "80079c70" }
+# M8: the card across a reboot in a second engine: Game Option set to HARD and 3 fights, saved
+# from Option Mode's Memory Card, powered off, booted again with the card; Tekken 3 loads it at
+# boot and Game Option shows HARD and 3 (tests/inputs/tekken3-save.toml).
+input = "tekken3-save.toml"
+reboot_at = 2400
+card_file = "BASLUS-00402TEKKEN-3"
+shot = [
+    { frame = 1400, name = "game-option-hard", hash = "94cb30f8604ab177" },
+    { frame = 1880, name = "card-save-prompt", hash = "2b04bc039320dbbd" },
+    { frame = 2000, name = "save-ok", hash = "fb0237b23fe22cfa" },
+    { frame = 2950, name = "title-after-reboot", hash = "5ab41e94851d9caf" },
+    { frame = 3350, name = "loaded-game-option", hash = "69fd86116e74c760" },
 ]
 
 [[title]]

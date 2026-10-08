@@ -7,7 +7,9 @@
 //! `reboot_at = N` powers the console off after frame N and boots the disc again with the memory
 //! cards it had (as a frontend keeps a card image): the save-persistence checkpoints (M4). A card
 //! must have been written by then. Frame numbers, and the input script's, keep counting across
-//! the reboot.
+//! the reboot. `card_file = "BASLUS-..."` (M8) also requires a directory frame on an inserted
+//! card to name that file at the reboot: a game may write the card before it saves (Tekken 3
+//! does), so the written flag alone does not prove the save happened.
 //!
 //! `swap = [{ at = N, cue = "..." }]` changes discs after frame N the way a player does
 //! (`Psx::swap_disc`: the door opens, stays open 60 frames, closes on the new disc): the
@@ -34,6 +36,7 @@ struct Title {
     boot: Boot,
     input: Option<String>,
     reboot_at: Option<u32>,
+    card_file: Option<String>,
     #[serde(default)]
     swap: Vec<Swap>,
     #[serde(default)]
@@ -80,6 +83,20 @@ fn sha1_file(p: &Path) -> String {
         h.update(&buf[..n]);
     }
     h.digest().to_string()
+}
+
+/// The files a memory card image lists: its directory frames 1-15 (psx-spx "Memory Card Data
+/// Format") whose state is 51h, in use and a file's first block, by their names at 0Ah.
+fn card_files(data: &[u8]) -> Vec<String> {
+    (1..16)
+        .map(|i| &data[i * 128..i * 128 + 128])
+        .filter(|f| f[0] == 0x51)
+        .map(|f| {
+            let name = &f[0x0A..0x1E];
+            let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+            String::from_utf8_lossy(&name[..end]).into_owned()
+        })
+        .collect()
 }
 
 #[test]
@@ -158,6 +175,10 @@ fn compat_titles() {
             if reboot < last {
                 let cards = psx.sys.sio0.cards.clone();
                 assert!(cards.iter().any(|c| c.dirty), "{}: no memory card written by the reboot (frame {reboot})", t.name);
+                if let Some(want) = &t.card_file {
+                    let found = cards.iter().filter(|c| c.inserted).flat_map(|c| card_files(&c.data)).collect::<Vec<_>>();
+                    assert!(found.contains(want), "{}: no card file {want} at the reboot (frame {reboot}); the cards hold {found:?}", t.name);
+                }
                 psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
                 for (slot, c) in psx.sys.sio0.cards.iter_mut().zip(&cards) {
                     if c.inserted {
