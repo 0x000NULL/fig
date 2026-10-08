@@ -459,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "fig-core"
-version = "0.1.1"
+version = "0.2.0-dev"
 dependencies = [
  "bincode",
  "serde",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "fig-ffi"
-version = "0.1.1"
+version = "0.2.0-dev"
 dependencies = [
  "fig-core",
  "fig-test",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "fig-frontend"
-version = "0.1.1"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "basket-app",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "fig-test"
-version = "0.1.1"
+version = "0.2.0-dev"
 dependencies = [
  "anyhow",
  "clap",

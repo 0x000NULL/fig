@@ -193,6 +193,29 @@ impl System {
         self.timers.dot_div = self.gpu.dot_div();
     }
 
+    /// The cycles a CPU read from a bus device takes beyond the load's own cycle, from its
+    /// Delay/Size register (`memctrl[dev]`: 2 DEV0 expansion 1, 3 DEV1 expansion 3, 4 DEV2 BIOS,
+    /// 5 DEV4 SPU, 6 DEV5 CD-ROM, 7 DEV8 expansion 2) and COM_DELAY (psx-spx "Memory Control").
+    /// An access is `units` strobes of Read Delay + 1 cycles under one /CS (a 32-bit read of an
+    /// 8-bit device is four). Between units: COM0 + 1 with the recovery period, else 1, plus
+    /// COM2 with the floating period. A load costs 3 + units * strobe + gaps in all, fitted to
+    /// ps1-tests cpu/access-time on hardware under the BIOS's values: BIOS 7/13/25 (hardware
+    /// 7.6/12.94/24.94), expansion 2 11/26/56 (10.99/25.99/55.98), SPU 18/18/39
+    /// (17.99/17.99/38.94), CD-ROM 8/14/26 (8.0/14.0/25.93). Writes go through the write queue
+    /// and are not timed here.
+    pub fn dev_read_cycles(&self, dev: usize, size: Size) -> u32 {
+        let d = self.memctrl[dev];
+        let com = self.memctrl[8];
+        let width = if d & (1 << 12) != 0 { 2 } else { 1 };
+        let units = (size as u32).div_ceil(width);
+        let strobe = (d >> 4 & 0xF) + 1;
+        let mut gap = if d & (1 << 8) != 0 { (com & 0xF) + 1 } else { 1 };
+        if d & (1 << 10) != 0 {
+            gap += com >> 8 & 0xF;
+        }
+        2 + units * strobe + (units - 1) * gap
+    }
+
     /// Advances time; runs any events that came due.
     #[inline]
     pub fn advance(&mut self, cycles: u32) {
@@ -641,8 +664,9 @@ impl Bus for System {
             Size::Word => 0xFFFF_FFFF,
         };
         match region(addr) {
+            // RAM: 5 cycles a load, any width (ps1-tests cpu/access-time: 5.21/5.3/5.14).
             Region::Ram(o) => {
-                self.advance(6);
+                self.advance(4);
                 let o = o as usize;
                 let mut b = [0u8; 4];
                 b[..size as usize].copy_from_slice(&self.mem.ram[o..o + size as usize]);
@@ -655,7 +679,7 @@ impl Bus for System {
                 Ok(u32::from_le_bytes(b))
             }
             Region::Bios(o) => {
-                self.advance(26);
+                self.advance(self.dev_read_cycles(4, size));
                 let o = o as usize;
                 let mut b = [0u8; 4];
                 b[..size as usize].copy_from_slice(&self.mem.bios[o..(o + size as usize).min(BIOS_SIZE)]);
@@ -666,18 +690,25 @@ impl Bus for System {
             // (psx-spx "Memory Control"; cpu/io-access-bitwidth). The registers have read side
             // effects (FIFOs), so a halfword read of RDDATA takes two bytes.
             Region::Other(p @ 0x1F80_1800..=0x1F80_1803) => {
-                self.advance(if size == Size::Word { 4 } else { 8 });
+                self.advance(self.dev_read_cycles(6, size));
                 let v = self.cd_units(p, size, None);
                 self.reschedule();
                 Ok(v)
             }
+            // The SPU and the unknown region after it (DEV4), then the internal registers:
+            // 3 cycles a load (cpu/access-time: 2.9-3.8).
             Region::Other(p @ 0x1F80_1000..=0x1F80_1FFF) => {
-                self.advance(4);
+                self.advance(if p >= 0x1F80_1C00 { self.dev_read_cycles(5, size) } else { 2 });
                 let w = self.io_read(p & !3);
                 Ok((w >> ((p & 3) * 8)) & mask)
             }
-            Region::Other(0x1F00_0000..=0x1F7F_FFFF | 0x1F80_2000..=0x1F80_3FFF | 0x1FA0_0000..=0x1FBF_FFFF) => {
-                self.advance(6);
+            Region::Other(p @ (0x1F00_0000..=0x1F7F_FFFF | 0x1F80_2000..=0x1F80_3FFF | 0x1FA0_0000..=0x1FBF_FFFF)) => {
+                let dev = match p {
+                    0x1F00_0000..=0x1F7F_FFFF => 2,
+                    0x1FA0_0000..=0x1FBF_FFFF => 3,
+                    _ => 7,
+                };
+                self.advance(self.dev_read_cycles(dev, size));
                 Ok(OPEN_BUS & mask)
             }
             _ => Err(BusError),

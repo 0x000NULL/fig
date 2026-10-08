@@ -34,7 +34,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests cpu/cop | PASS | psx.log matched exactly (17 passes + Done). Taught: SWC0 raises CpU with CU0 clear even in kernel mode; an unknown COP0 command (`cop0 1Fh`) does nothing |
 | ps1-tests cpu/code-in-io | PASS | psx.log matched exactly. Taught: code runs from the SPU and DMA registers; the interrupt controller, the MDEC and the scratchpad raise IBE |
 | ps1-tests cpu/io-access-bitwidth | PASS (M4) | under the bitwidth rule (below). Fixed for it, from psx-spx: CD-ROM (DEV5, 8-bit SBUS) wide accesses are one byte access per byte at the same register unless DEV5's Auto Increment bit 13 is set; SIO0 MR keeps bits 0-5 and 8; SIO1 is register storage (MR bits 0-7, CR bit 6 resets, word stores CROP to 16 bits, 1F80105Ch reads "X ROR 8 AND 1F1Fh OR C0C0h"); DICR does not store bit 6 (observed, CLEAN-ROOM); the kernel printf prints `%#x` of 0 as "0" |
-| ps1-tests cpu/access-time | M7 | no assertions upstream ("manually compare"). Fig now: RAM 7.1, BIOS 27.1, scratchpad 0.99, I/O 5.0, SPU 5.0/10.2, cache control 1.1 cycles; hardware: RAM 5.1-5.3, BIOS 7.6/12.9/24.9, scratchpad 0.9-1.5, I/O 2.9-3.8, CD-ROM 8/14/26, SPU 18/18/39, expansion 2 11/26/56. Gated with the timing work |
+| ps1-tests cpu/access-time | M7: matches within 1 cycle but one cell | no assertions upstream ("manually compare"); see "Access timing (M7)" for the table. Open: SPUCNT 32-bit (an unaligned LWL+LWR pair), 78 for 38.94 |
 
 ## Kernel and system (M2)
 
@@ -51,7 +51,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
 | ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing. From M6 a looping list stops at the first node Fig can prove repeats (Brent's cycle detection) instead of after 1M nodes: Tekken 3's KO scene builds one (frames 2704-2713 of `tekken3-fight.toml`), which cost 600 ms of host time a frame. On hardware the CPU runs between list nodes while the GPU draws, so the game may mend the list mid-walk; Fig's instant transfer cannot (M7) |
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
-| ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
+| ps1-tests timers | M7: recorded on a PAL console | runs every mode. **Its psx.log comes from a PAL console**, so its frame-delay and sync-mode rows are not Fig bugs (see "Access timing (M7)"). System-clock delays read 1013 for hardware's 1011 (M6: 1015) |
 
 **Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
 2026-10-07; spu/memory-transfer ruled the same day: its two SyncMode0 tests, count 2). The whole psx.log must appear in the TTY as an in-order subsequence;
@@ -71,6 +71,50 @@ of the log, headers and CRASH cells included, must match exactly, except:
   the word store to T0_TARGET). psx-spx "Unpredictable Things": 32bit reads of a lone 16bit port
   "often return garbage in the unused 16bits"; its "Partial-Word Writes" capture saw a different
   echo for I_MASK (BF800xxxh), so the value is not deterministic.
+- bit 31 masked, 3 cells (count asserted; ruled 2026-10-08, M7): the 32-bit
+  GPUSTAT reads. psx-spx "GPU Status Register": "in 240-lines mode, the bit changes per
+  scanline", so it records which line each read landed on. The row matched before M7 by timing
+  luck, and M7's access costs moved the reads onto odd lines. Every other bit stays exact.
+
+## Access timing (M7)
+
+CPU reads of bus devices are timed from each device's Delay/Size register and COM_DELAY
+(psx-spx "Memory Control"; `System::dev_read_cycles`), at the values the BIOS sets (Fig's
+direct boot holds them from power-on). An access is a number of units (one per byte on an
+8-bit device, per halfword on a 16-bit one), each a strobe of Read Delay + 1 cycles. Between
+units the gap is COM0 + 1 with the recovery period, else 1, plus COM2 with the floating period.
+A load costs 3 + units x strobe + gaps in all. That total is a fit to cpu/access-time on
+hardware: psx-spx gives the waveforms but not the CPU's own overhead. RAM is 5 cycles a load,
+the internal registers 3, the scratchpad 1. Instruction fetches are unchanged (RAM 5, BIOS 23).
+Writes go through the write queue and are not timed yet.
+
+cpu/access-time, cycles a load (8 / 16 / 32-bit), Fig against hardware:
+
+| Segment | Fig M7 | Hardware | Fig M6 |
+|---|---|---|---|
+| RAM | 5.1 / 5.1 / 5.17 | 5.21 / 5.3 / 5.14 | 7.1 / 7.1 / 7.17 |
+| BIOS (DEV2, 0013243Fh) | 7.33 / 13.17 / 25.1 | 7.6 / 12.94 / 24.94 | 27.33 / 27.17 / 27.1 |
+| scratchpad | 0.99 / 0.99 / 0.99 | 1.5 / 1.1 / 0.94 | 0.99 / 0.99 / 0.99 |
+| expansion 1 (DEV0, 0013243Fh) | 7.1 / 13.1 / 25.17 | 6.94 / 13.7 / 25.7 | 7.1 / 7.1 / 7.17 |
+| expansion 2 (DEV8, 00070777h) | 11.16 / 26.0 / 56.0 | 10.99 / 25.99 / 55.98 | 7.16 / 7.0 / 7.0 |
+| expansion 3 (DEV1, 00003022h) | 6.37 / 6.1 / 10.17 | 6.7 / 6.1 / 9.95 | 7.37 / 7.1 / 7.17 |
+| internal registers (DMA, pads, SIO, RAM_SIZE, I_STAT, timers, GPU, MDEC) | 3.0-3.24 | 2.92-3.8 | 5.0-5.24 |
+| CD-ROM (DEV5, 00020843h) | 8.0 / 14.0 / 26.0 | 8.0 / 14.0 / 25.93 | 9.0 / 9.0 / 5.0 |
+| SPU (DEV4, 200931E1h) | 18.16 / 18.0 / **78.16** | 17.99 / 17.99 / 38.94 | 5.16 / 5.0 / 10.16 |
+| cache control | 1.1 / 1.17 / 1.1 | 0.95 / 1.9 / 1.9 | 1.1 / 1.17 / 1.1 |
+
+**Open: SPUCNT 32-bit.** 1F801DAAh is not word-aligned, so the test's 32-bit read compiles to
+LWL + LWR. Fig makes each a full word read of the SPU (2 x 39). Hardware's 38.94 suggests the
+bus moves only the bytes each instruction needs, but two halfword reads would be 36, and
+nothing documents it, so it is not modelled.
+
+**The timers log is a PAL console's.** ps1-tests timers prints a frame delay as (elapsed mod
+65536) + 65535. Hardware's 112.5k (system clock) and 71,410 (clock/8) both give an elapsed
+frame of 571,288 cycles, 263 lines x 2172.3: psx-spx's "NTSC mode on a PAL console". Fig is
+an NTSC console (566,107 cycles, so 107,3xx and 70,759). The dot-clock row (112,030 against
+Fig's 111,194) fits the PAL video clock too. The sync-mode rows depend on each read's phase
+against HBlank on that console, so they are not compared row for row. The clock-independent
+rows: a 1000-cycle delay reads 1013 (hardware 1011; M6 1015), 5000 reads 5013 (5011).
 
 **Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
 eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
