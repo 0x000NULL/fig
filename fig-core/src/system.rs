@@ -572,10 +572,13 @@ impl System {
         };
         let c = self.dma.ch[n];
         // A unit starts on time: the CPU's accesses fit into the gaps between units (cpu_bus).
-        // A list node waits for the GPU to finish drawing the one before it.
-        let mut t = self.dma_step_at;
-        if n == dma::GPU && c.sync_mode() == 2 {
-            t = t.max(self.gpu_busy_until);
+        // A list node waits for the GPU to finish drawing the one before it, leaving the bus to
+        // the CPU meanwhile (the gap runs until then).
+        let t = self.dma_step_at;
+        if n == dma::GPU && c.sync_mode() == 2 && self.gpu_busy_until > t && c.busy() && !self.dma_finishing {
+            self.dma_gap += self.gpu_busy_until - t;
+            self.dma_step_at = self.gpu_busy_until;
+            return;
         }
         self.dma_step_at = u64::MAX;
         if !c.busy() || !self.dma.enabled(n) {
