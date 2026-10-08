@@ -294,9 +294,12 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
         }
         (0, 0x4D) => sys.gpu.status(),
         (0, 0x9D) => {
-            wr32(sys, a0, sys.kernel.evcb_count);
-            wr32(sys, a1, sys.kernel.tcb_count);
-            wr32(sys, a2, sys.kernel.stack_top);
+            // From boot_cnf_values in RAM, which games' patches may overwrite (kernel::CONF_VALUES).
+            let conf = super::CONF_VALUES;
+            let (tcb, evcb, stack) = (rd32(sys, conf), rd32(sys, conf + 4), rd32(sys, conf + 8));
+            wr32(sys, a0, evcb);
+            wr32(sys, a1, tcb);
+            wr32(sys, a2, stack);
             0
         }
         (0, 0x9F) => {

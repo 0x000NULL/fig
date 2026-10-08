@@ -194,6 +194,15 @@ whose low halves, added unsigned, give the early card IRQ handler, with room at 
 Gear Solid (its early_card_irq_patch at 8009AA5Ch, psx-spx) is to confirm it rides the same decoy
 when it gets its checkpoint (M7).
 
+A(9Dh) GetConf likewise points at a RAM stub (`kernel::GETCONF_STUB`, 1610h): its first two
+opcodes, `lui k0,0` / `lw k1,1608h(k0)`, decode by psx-spx's `set_conf_without_realloc` as
+(0 << 16) - 8 + 1608h = `CONF_VALUES` (1600h: num_TCB, num_EvCB, stacktop), and GetConf reads
+those words, so a patch that rewrites them changes what GetConf returns without reallocating,
+as psx-spx describes; the stub then jumps to the real A(9Dh). Metal Gear Solid runs this patch at
+8009C5FCh first thing (a DBE crash before the stub). Its B(57h) `patch_card_specific_delay`
+writes at B(5Bh)+9C8h, inside Fig's BIOS ROM window, where writes are ignored: harmless, as
+Fig's card IRQ needs no delay.
+
 ## Memory cards (M4)
 
 The kernel's card driver is HLE (`fig-core/src/kernel/card.rs`, psx-spx "Memory Card Functions").

@@ -65,6 +65,13 @@ pub const KMEM_SIZE: u32 = 0x2000;
 pub const C06_DECOY: u32 = 0x1400;
 /// The early card IRQ handler the decoy's +70h/+74h pair names (100h bytes, never run).
 pub const EARLY_CARD_DECOY: u32 = 0x1500;
+/// The boot configuration A(9Dh) GetConf returns, as psx-spx's "boot_cnf_values": num_TCB,
+/// num_EvCB, stacktop. Games' `set_conf_without_realloc` patch (psx-spx "Patches"; Metal Gear
+/// Solid) finds it from GetConf's first two opcodes and overwrites it.
+pub const CONF_VALUES: u32 = 0x1600;
+/// A(9Dh)'s entry: `lui k0,0` / `lw k1,1608h(k0)`, which the patch decodes as
+/// (0 << 16) - 8 + 1608h = CONF_VALUES, then a jump to the real A(9Dh).
+pub const GETCONF_STUB: u32 = 0x1610;
 
 fn install_patch_decoys(sys: &mut System) {
     for a in (C06_DECOY..EARLY_CARD_DECOY + 0x100).step_by(4) {
@@ -85,6 +92,23 @@ fn install_patch_decoys(sys: &mut System) {
     wr32(sys, C06_DECOY + 0x70, 0x3C1A_0000 | EARLY_CARD_DECOY >> 16);
     wr32(sys, C06_DECOY + 0x74, 0x275A_0000 | (EARLY_CARD_DECOY & 0xFFFF));
     wr32(sys, C_TABLE + 6 * 4, C06_DECOY);
+
+    wr32(sys, CONF_VALUES, sys.kernel.tcb_count);
+    wr32(sys, CONF_VALUES + 4, sys.kernel.evcb_count);
+    wr32(sys, CONF_VALUES + 8, sys.kernel.stack_top);
+    let real = a_tramp(0x9D);
+    let stub = [
+        0x3C1A_0000,                     // lui k0, 0
+        0x8F5B_0000 | (CONF_VALUES + 8), // lw k1, CONF_VALUES+8(k0): the patch's "lsw+8"
+        0x3C1A_0000 | real >> 16,        // lui k0, hi
+        0x375A_0000 | (real & 0xFFFF),   // ori k0, k0, lo
+        0x0340_0008,                     // jr k0
+        0,
+    ];
+    for (i, w) in stub.iter().enumerate() {
+        wr32(sys, GETCONF_STUB + 4 * i as u32, *w);
+    }
+    wr32(sys, A_TABLE + 0x9D * 4, GETCONF_STUB);
 }
 
 pub const fn trap(code: u32) -> u32 {
@@ -531,5 +555,22 @@ mod tests {
         // The jump to the real C(06h): lui/ori k0, jr k0.
         let target = (rd32(&sys, c06) & 0xFFFF) << 16 | (rd32(&sys, c06 + 4) & 0xFFFF);
         assert_eq!(target, c_tramp(6));
+    }
+
+    /// psx-spx's set_conf_without_realloc, as Metal Gear Solid runs it: GetConf's first two
+    /// opcodes name boot_cnf_values, and GetConf returns what the patch wrote there.
+    #[test]
+    fn the_getconf_stub_takes_set_conf_without_realloc() {
+        let mut sys = System::new();
+        sys.kernel.tcb_count = 4;
+        sys.kernel.evcb_count = 16;
+        sys.kernel.stack_top = 0x801F_FF00;
+        install_patch_decoys(&mut sys);
+        let f = rd32(&sys, A_TABLE + 0x9D * 4);
+        let msw = rd32(&sys, f) & 0xFFFF;
+        let lsw = (rd32(&sys, f + 4) & 0xFFFF) as u16 as i16 as i32;
+        let at = ((msw << 16) as i32 - 8 + lsw) as u32;
+        assert_eq!(at, CONF_VALUES);
+        assert_eq!([rd32(&sys, at), rd32(&sys, at + 4), rd32(&sys, at + 8)], [4, 16, 0x801F_FF00]);
     }
 }
