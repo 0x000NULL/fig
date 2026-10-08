@@ -1,0 +1,82 @@
+# Tekken 3 (USA), the card across a reboot (M8), scripted on the pad from a cold boot: START
+# skips the intro movie to the main menu, UP and CROSS take Option Mode, CROSS Game Option;
+# RIGHT sets Difficulty Level to HARD, DOWN and RIGHT set Fight Count to 3; DOWN to Exit and
+# CROSS; DOWN to Memory Card, CROSS, CROSS on Card Save, START saves ("SAVE OK!"). compat.toml's
+# `reboot_at` powers off at 2400 and boots again with the card; Tekken 3 loads its file at boot.
+# The second boot's steps count on from 2400: START, UP and CROSS to Option Mode, CROSS to Game
+# Option, which shows HARD and 3.
+
+[[step]]
+at = 400
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 600
+buttons = ["UP"]
+frames = 6
+[[step]]
+at = 700
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 800
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 900
+buttons = ["RIGHT"]
+frames = 6
+[[step]]
+at = 960
+buttons = ["DOWN"]
+frames = 6
+[[step]]
+at = 1020
+buttons = ["RIGHT"]
+frames = 6
+[[step]]
+at = 1080
+buttons = ["DOWN"]
+frames = 6
+every = 40
+until = 1361
+[[step]]
+at = 1420
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 1500
+buttons = ["DOWN"]
+frames = 6
+every = 40
+until = 1621
+[[step]]
+at = 1700
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 1800
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 1900
+buttons = ["START"]
+frames = 6
+
+# after the reboot at 2400
+[[step]]
+at = 2800
+buttons = ["START"]
+frames = 6
+[[step]]
+at = 3000
+buttons = ["UP"]
+frames = 6
+[[step]]
+at = 3100
+buttons = ["CROSS"]
+frames = 6
+[[step]]
+at = 3200
+buttons = ["CROSS"]
+frames = 6
