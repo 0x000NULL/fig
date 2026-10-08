@@ -177,8 +177,8 @@ shot = [
     { frame = 3000, name = "fight", hash = "84dd63ae55b00f2f" },
     { frame = 3300, name = "ko", hash = "54f23f9b61a92a46" },
     { frame = 3900, name = "round-2", hash = "5b8550271004e1b7" },
-    { frame = 6000, name = "ko-2", hash = "d70c2f9a7a6b80eb" },
-    { frame = 6900, name = "game-over", hash = "e19017989ba9d6ea" },
+    { frame = 5700, name = "ko-2", hash = "cf0139df65b81567" },
+    { frame = 6300, name = "game-over", hash = "b712aca1582ecd77" },
 ]
 
 [[title]]
