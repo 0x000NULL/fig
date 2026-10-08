@@ -179,10 +179,16 @@ open, Fig chooses (not verified on hardware):
 - **The SPU-ADPCM shift** 13-15 acts as 9, as for XA (psx-spx: "reportedly same as for CD-XA");
   filters 5-7 act as 4.
 
-Titles (listening pass, M6 exit): SotN's Konami logo (rocks, SPU) and its prologue (XA
-music and voices; the game sets ATV to 80h on all four, its mono mix at double level, which
-clips on loud passages as it would on hardware's "incomplete saturation") make sound; FF7's
-opening FMV and the bombing mission make sound. MGS boots to its Konami logo and intro (Titles).
+**Listening pass (M6 exit, 2026-10-07): met.** The verdict on the three clips: "They sound good".
+The clips are 44.1 kHz FLACs from `fig-test --wav`, at the same scripted frames every time:
+- `sotn-prologue-f10440-13140.flac`, frames 10440-13140 of `tests/inputs/sotn-save.toml`: the
+  prologue's XA music and voices. The game sets ATV to 80h on all four, its mono mix at double
+  level, which clips on loud passages as hardware's "incomplete saturation" would.
+- `ff7-bombing-mission-f9600-12600.flac`, frames 9600-12600 of `tests/inputs/ff7-opening.toml`:
+  the bombing mission's field, SPU-sequenced music.
+- `mgs-briefing-f3300-6000.flac`, frames 3300-6000 with no input: the opening briefing's voice
+  and music. The thin 9.7-11 kHz rising tone in it was checked in the listening pass and not
+  flagged: taken as the game's own.
 
 ## DualShock (M6)
 
