@@ -4,8 +4,9 @@
 //! (RDDATA and DMA3), and IRQ2.
 //!
 //! Timings are psx-spx's measured averages where it gives them (first response, GetID, Pause,
-//! Stop, the sector rate); seek and spin-up times are unknown there and use a simple model
-//! (M7 revisits them). CD-DA sectors under Play and XA-ADPCM sectors under Read go to the sound
+//! Stop, the sector rate); seek and spin-up times are unknown there, and Init's second response
+//! is not given: those are fitted to ps1-tests cdrom/timing on hardware (M7, COMPAT "CD-ROM
+//! timing"). CD-DA sectors under Play and XA-ADPCM sectors under Read go to the sound
 //! output ([`CdAudio`], ATV0-ATV3 and ADPCTL), which the SPU takes its CD input from.
 
 use crate::cdaudio::CdAudio;
@@ -18,6 +19,11 @@ const SECTOR_1X: u64 = 33_868_800 * 0x930 / 4 / 44_100;
 const ACK: u64 = 0xC4E1;
 const ACK_STOPPED: u64 = 0x5CF4;
 const ACK_INIT: u64 = 0x13CCE;
+/// Init's second response: ps1-tests cdrom/timing's hardware average (138,448..600,632).
+const INIT_DONE: u64 = 476_300;
+/// A seek's fixed part: fitted to cdrom/timing's first sector after Setloc + ReadN 100 sectors
+/// back at single speed (hardware 668k..984k cycles, average 784k, one sector included).
+const SEEK_BASE: u64 = 330_000;
 /// GetID's second response; Pause's when already paused; Stop's when already stopped.
 const GETID_DONE: u64 = 0x4A00;
 const PAUSE_IDLE: u64 = 0x1DF2;
@@ -451,11 +457,11 @@ impl Cdrom {
     }
 
     /// Seek time from the head to `target`: a fixed part plus a part growing with distance
-    /// (psx-spx gives no figures; M7 revisits it).
+    /// (psx-spx gives no figures: SEEK_BASE is fitted, the distance part is a guess).
     fn seek_cycles(&self, target: u32) -> u64 {
         let dist = (target as i64 - self.pos as i64).unsigned_abs();
         let spin = if self.motor { 0 } else { 33_868_800 / 2 };
-        spin + 20_000 + (dist * 60).min(33_868_800 / 3)
+        spin + SEEK_BASE + (dist * 60).min(33_868_800 / 3)
     }
 
     // ---- commands --------------------------------------------------------------------------
@@ -570,7 +576,7 @@ impl Cdrom {
                 self.pending.clear();
                 let s = self.stat();
                 self.post(ACKNOWLEDGE, &[s], irq);
-                self.queue(now + ACK_INIT, COMPLETE, &[s]);
+                self.queue(now + INIT_DONE, COMPLETE, &[s]);
             }
             0x0B => {
                 self.audio.muted = true;

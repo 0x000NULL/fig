@@ -51,6 +51,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
 | ps1-tests dma/chain-looping | M7: behaviour matches, timing open | a looping list now runs until the CPU stops it, with the CPU working between nodes: finished = false, irq = false for both looping chains, as on hardware (M6 stopped it with Brent's cycle detection and reported finished). The work under a looping list takes 20,552 cycles (hardware 25,632; with no DMA 16,056 for 16,040). See "DMA timing (M7)" |
 | ps1-tests dma/chopping | M7: mean error 1.0% | all 130 rows within 4% of hardware but two (-9.8%, -11.0%). See "DMA timing (M7)" |
+| ps1-tests cdrom/timing | M7: measured | needs a disc: run inside `fig-make-test-disc OUTDIR timing.exe` with the data track padded past sector 116 (it reads 100 sectors from 00:02:16). See "CD-ROM timing (M7)" |
 | ps1-tests timers | M7: recorded on a PAL console | runs every mode. **Its psx.log comes from a PAL console**, so its frame-delay and sync-mode rows are not Fig bugs (see "Access timing (M7)"). System-clock delays read 1013 for hardware's 1011 (M6: 1015) |
 
 **Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
@@ -163,6 +164,32 @@ Tekken 3's KO scene builds such a looping list (frames 2704-2713 of `tekken3-fig
 M6 stopped it with Brent's cycle detection. It now runs until the game stops it, at 222 fps for
 the whole fight script. Brent's stop remains only for lists on channels other than the GPU,
 which still move at once.
+
+## CD-ROM timing (M7)
+
+psx-spx "CDROM - Response Timings" gives the first responses, GetID, Pause, Stop and the sector
+rate; seek and spin-up times are "still unknown". ps1-tests cdrom/timing measures them on
+hardware. Its `measure()` counts in 8-cycle units with one overflow, so spans past about 1.05M
+cycles read modulo 524,288. Unwrapped, its Pause completes match psx-spx's "about 5 sectors",
+which Fig keeps. Fig against hardware (averages):
+
+| | Fig M7 | Hardware | Fig M6 |
+|---|---|---|---|
+| first responses | 50,472 (psx-spx's Nop average) | 34k-58k by command | the same |
+| Init complete | 476,142 | 476,300 (138k..601k) | 80,956 |
+| sector, single / double | 451,100 / 225,543 (psx-spx's exact 930h/4/44100) | 446,1xx / 222,2xx | the same |
+| first sector after Setloc + ReadN, single | 787,560 | 784k (668k..984k) | 472,312 |
+| first sector, double | 561,760 | 865k (554k..1,024k) | 251,768 |
+
+**Fitted:** Init's second response (476,300), and a seek's fixed part (330,000 cycles, M6:
+20,000). The distance part (60 cycles a sector) and the spin-up (half a second with the motor
+off) are still guesses. This is a fit to one seek distance (100 sectors back), read without the
+wrap.
+
+**Open:** the double-speed first sector. Each double-speed run follows a Setmode from single to
+double, so it probably includes a speed change that psx-spx does not time. The drive's sector
+rate on that console is 1.2% faster than psx-spx's exact figure (psx-spx's own measured average
+is 0.2% faster); Fig keeps the exact one, which CD-DA and XA streaming need.
 
 **Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
 eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
