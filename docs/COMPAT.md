@@ -214,9 +214,45 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Castlevania: Symphony of the Night (USA) | `SLUS_000.67;1` | 80010DFCh | 801FFF00h | 2 files (data + CD-DA); `BOOT = cdrom:SLUS_000.67;1` has no backslash. M3: reaches the title screen (checkpoint `title`, frame 1200). Frames ~444-1050 are its Konami logo movie, `/LOGO15XA.STR` (MDEC + XA, interleaved Form2, read in mode C0h): black until M5, **plays from M5** (silent until the SPU, M6); before it only the loader (`DRA.BIN`, `F_MAP.BIN`) and title data load. Mapped from `fig-test --trace-cd --trace-kernel` against the disc's ISO9660. **M4: playable on the pad, and a save survives a reboot** (`sotn-save`, `tests/inputs/sotn-save.toml`, cold boot, no states): the prologue won, Alucard through the Entrance (Death scene included) to the first save room; UP at the GTE-drawn crystal saves BASLUS-00067DRAX00 (1 block); `reboot_at = 36600`; file select lists it (A / Entrance / lv 2 / 0:07:59 / 2.8%) and CROSS loads it back into the save room. Seven shots, reviewed and pinned 2026-10-07 |
 | Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
+| Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It) | `SCES_014.38;1` | 80060D10h | 801FFFF0h | **M7: PAL, in play** (`spyro-pal`, spyro-play.toml's input unchanged: SCEE's "presents", the title with its language line, the intro, Artisans, Nestor freed) (6 shots, reviewed and pinned 2026-10-08). See "PAL (M7)" |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | **M7: the first battle, won** (`ff7-battle`, `tests/inputs/ff7-battle.toml`: the opening, Barret's lines, the walk up the platform, two Shinra MPs, Attack until the results, back on the field; 5 shots, reviewed and pinned 2026-10-08) |
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M7: in play** in the dock (`mgs-dock`, `tests/inputs/mgs-dock.toml`: the menu, NORMAL, the dock opening, Campbell's voiced codec call, then Snake walking north and west; 7 shots, reviewed and pinned 2026-10-08). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`) |
+
+## PAL (M7)
+
+Checked on Spyro the Dragon (Europe, Australia), the PAL release of an exit title
+(`spyro-pal` in compat.toml, `pal = true`).
+- **The disc:** licence line 2 "Sony Computer Entertainment Euro" + " pe", so GetID answers
+  SCEE. Spyro EU never issues GetID itself (on hardware the BIOS does, and Fig has none), so
+  compat.rs checks the letter the GetID response uses. fig-ffi picks its PAL rate from the
+  same letter.
+- **The video:** the game selects PAL itself (GP1(08h) bit 3), and GPUSTAT bit 20 reads back
+  set. Frames are 314 lines of 2148 cycles, 674,472 CPU cycles, about 50.215 Hz. That is PAL
+  mode on an NTSC console's video clock (psx-spx "GPU Timings": 2147.8), kept as frozen in
+  CORE-ABI v1.3 (`FPS_PAL` 1411200/28103; 2026-10-08). **Known deviation:** a
+  real PAL console is 49.76 Hz (psx-spx: 2167.5 cycles a line), not modelled. It is to be
+  revisited only if a game's timing shows a problem.
+- compat.rs now checks every title's video at every shot: the region letter, the GPU mode,
+  GPUSTAT bit 20, and the frame length (the mean of the 30 frames before the shot, within 1%).
+  The 30-frame mean is needed because one frame can run a few lines long or short when a game
+  moves its display range. FF7's opening FMV has one frame 2 lines short.
+- **Fixed: a PAL frame took two `run_frame` calls.** `run_frame`'s bound for "no VBlank
+  came" was one NTSC frame plus 4096 cycles (570,203), shorter than a PAL frame. So every PAL
+  frame stopped at the bound, and its VBlank came 104k cycles into the next call. PAL games ran
+  at half speed in v0.1.0's fig-ffi (half the audio per call, `abi.rs`
+  `a_pal_frame_is_one_run_frame`). The desktop frontend paced every game at 59.83 Hz, so PAL
+  games ran at about 60% speed there. The bound is now a PAL frame
+  (`boot.rs::a_pal_frame_is_one_run_frame`). The frontend paces by `Psx::pal()` (the GPU's mode,
+  so it follows a game that switches), and play time counts at that rate. NTSC timing is
+  unchanged, and no checkpoint moved.
+- **The picture:** Spyro EU displays 512 x 256 lines (the USA release: 512 x 240). Like every
+  frame it fills the 4:3 picture (CORE-ABI v1.3). fig-ffi reports PAL as base 320 x 288 at
+  1411200/28103 fps.
+- **Timing differences:** the intro is shorter in frames at 50 Hz. spyro-play.toml still gets
+  through the title, the new game and the intro on PAL, Artisans at frame 4100 (USA: 5400). A
+  few of its START taps then land in play and pause and resume the game (4300-4700) before the
+  walk to the statue. Nestor is freed at 5900 (USA 6030).
 
 ## CD-ROM: read errors (M5)
 

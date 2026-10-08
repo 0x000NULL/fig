@@ -67,6 +67,25 @@ shot = [
 ]
 
 [[title]]
+name = "spyro-pal"
+cue = "Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It)/Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It).cue"
+boot = { path = "SCES_014.38;1", pc = "80060d10" }
+# M7: the PAL release of `spyro` (licence "for Europe area", GetID SCEE) at 50 Hz: 314 lines,
+# GPUSTAT bit 20, a 512 x 256 display. spyro-play.toml's input as it is: the title's language
+# line takes the same presses, a new game, the intro (shorter in frames at 50 Hz, so a few of
+# the input's START taps pause and resume Artisans), then the statue and Nestor freed.
+pal = true
+input = "spyro-play.toml"
+shot = [
+    { frame = 100, name = "sce-europe", hash = "581d701e5699521a" },
+    { frame = 1700, name = "title-language", hash = "18b85640038cc8c1" },
+    { frame = 4100, name = "artisans", hash = "15787d57eef8f3f3" },
+    { frame = 5100, name = "statue", hash = "92f29204bf265fad" },
+    { frame = 5900, name = "rescued-nestor", hash = "efc7674a7fb42b94" },
+    { frame = 6300, name = "nestor", hash = "5f55b74b3de3abf3" },
+]
+
+[[title]]
 name = "ff7-disc1"
 cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue"
 boot = { path = "SCUS_941.63;1", pc = "800110c0" }
