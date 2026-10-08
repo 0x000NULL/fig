@@ -927,6 +927,27 @@ impl System {
 /// Open bus on the expansion regions (no device fitted).
 const OPEN_BUS: u32 = 0xFFFF_FFFF;
 
+/// `size` bytes at `o`, little-endian: one fixed-width load per size (M8: a variable-length
+/// copy here was a library memcpy call on every RAM load).
+#[inline(always)]
+fn load_le(m: &[u8], o: usize, size: Size) -> u32 {
+    match size {
+        Size::Byte => m[o] as u32,
+        Size::Half => u16::from_le_bytes(m[o..o + 2].try_into().unwrap()) as u32,
+        Size::Word => u32::from_le_bytes(m[o..o + 4].try_into().unwrap()),
+    }
+}
+
+/// The low `size` bytes of `v` to `o`, little-endian: one fixed-width store per size.
+#[inline(always)]
+fn store_le(m: &mut [u8], o: usize, v: u32, size: Size) {
+    match size {
+        Size::Byte => m[o] = v as u8,
+        Size::Half => m[o..o + 2].copy_from_slice(&(v as u16).to_le_bytes()),
+        Size::Word => m[o..o + 4].copy_from_slice(&v.to_le_bytes()),
+    }
+}
+
 impl Bus for System {
     fn fetch(&mut self, addr: u32) -> Result<u32, BusError> {
         if addr >> 29 == 5 {
@@ -969,17 +990,9 @@ impl Bus for System {
             // RAM: 5 cycles a load, any width (ps1-tests cpu/access-time: 5.21/5.3/5.14).
             Region::Ram(o) => {
                 self.bus_access(4);
-                let o = o as usize;
-                let mut b = [0u8; 4];
-                b[..size as usize].copy_from_slice(&self.mem.ram[o..o + size as usize]);
-                Ok(u32::from_le_bytes(b))
+                Ok(load_le(&self.mem.ram, o as usize, size))
             }
-            Region::Scratch(o) => {
-                let o = o as usize;
-                let mut b = [0u8; 4];
-                b[..size as usize].copy_from_slice(&self.mem.scratch[o..o + size as usize]);
-                Ok(u32::from_le_bytes(b))
-            }
+            Region::Scratch(o) => Ok(load_le(&self.mem.scratch, o as usize, size)),
             Region::Bios(o) => {
                 self.bus_access(self.dev_read_cycles(4, size));
                 let o = o as usize;
@@ -1018,7 +1031,8 @@ impl Bus for System {
     }
 
     fn write(&mut self, addr: u32, value: u32, size: Size) -> Result<(), BusError> {
-        let cycles = match region(addr) {
+        let region = region(addr);
+        let cycles = match region {
             Region::Ram(_) => RAM_WRITE_CYCLES,
             Region::Bios(_) => self.dev_write_cycles(4, size),
             Region::Other(0x1F80_1800..=0x1F80_1803) => self.dev_write_cycles(6, size),
@@ -1032,15 +1046,13 @@ impl Bus for System {
         if cycles != 0 {
             self.wq_store(addr, cycles);
         }
-        match region(addr) {
+        match region {
             Region::Ram(o) => {
-                let o = o as usize;
-                self.mem.ram[o..o + size as usize].copy_from_slice(&value.to_le_bytes()[..size as usize]);
+                store_le(&mut self.mem.ram, o as usize, value, size);
                 Ok(())
             }
             Region::Scratch(o) => {
-                let o = o as usize;
-                self.mem.scratch[o..o + size as usize].copy_from_slice(&value.to_le_bytes()[..size as usize]);
+                store_le(&mut self.mem.scratch, o as usize, value, size);
                 Ok(())
             }
             Region::Bios(_) => Ok(()), // ROM

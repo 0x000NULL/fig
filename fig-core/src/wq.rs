@@ -19,6 +19,18 @@ pub struct WriteQueue {
 }
 
 impl WriteQueue {
+    /// Every entry is written by `now` (the last one is written by `free_at`): retires them
+    /// all at once, as `retire` would, and says so. The common case, on every load.
+    #[inline(always)]
+    fn drained(&mut self, now: u64) -> bool {
+        if now < self.free_at {
+            return false;
+        }
+        self.head = (self.head + self.len) % 4;
+        self.len = 0;
+        true
+    }
+
     /// Drops the entries already written by `now`.
     #[inline]
     fn retire(&mut self, now: u64) {
@@ -49,6 +61,9 @@ impl WriteQueue {
     /// (with every store before it: the queue is in order).
     #[inline]
     pub fn read_at(&mut self, now: u64, word: u32) -> u64 {
+        if self.drained(now) {
+            return now;
+        }
         self.retire(now);
         let mut at = now;
         for i in 0..self.len {
@@ -63,6 +78,9 @@ impl WriteQueue {
     /// The cycle the queue is empty (a KSEG1 access waits for it).
     #[inline]
     pub fn flushed_at(&mut self, now: u64) -> u64 {
+        if self.drained(now) {
+            return now;
+        }
         self.retire(now);
         if self.len == 0 { now } else { self.free_at.max(now) }
     }
