@@ -169,6 +169,17 @@ shot = [
 name = "tekken3"
 cue = "Tekken 3 (USA)/Tekken 3 (USA).cue"
 boot = { path = "TEKKEN3\\SLUS_004.02;1", pc = "80079c70" }
+# M7: an Arcade fight to its end (tests/inputs/tekken3-ko.toml): Arcade picks Jin, who knocks
+# Xiaoyu out twice; the game over screen. The GPU's command lists now run node by node in time
+# with the CPU (COMPAT "DMA timing").
+input = "tekken3-ko.toml"
+shot = [
+    { frame = 3000, name = "fight", hash = "84dd63ae55b00f2f" },
+    { frame = 3300, name = "ko", hash = "54f23f9b61a92a46" },
+    { frame = 3900, name = "round-2", hash = "5b8550271004e1b7" },
+    { frame = 6000, name = "ko-2", hash = "d70c2f9a7a6b80eb" },
+    { frame = 6900, name = "game-over", hash = "e19017989ba9d6ea" },
+]
 
 [[title]]
 name = "mgs-dock"
