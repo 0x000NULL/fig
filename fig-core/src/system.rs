@@ -88,6 +88,8 @@ pub struct System {
     /// CPU cycles since power-on.
     pub now: u64,
     next_event: u64,
+    /// The next event other than a DMA unit (`compute_next_event`).
+    other_event: u64,
     // Video timing.
     pub line: u32,
     line_start_half: u64,
@@ -132,6 +134,7 @@ impl System {
             wq: WriteQueue::default(),
             now: 0,
             next_event: 0,
+            other_event: 0,
             line: 0,
             line_start_half: 0,
             in_hblank: false,
@@ -165,7 +168,13 @@ impl System {
         self.line_start_half.div_ceil(2) + x2.max(1)
     }
 
-    fn compute_next_event(&self) -> u64 {
+    /// The next event, and (into `other_event`) the next one that is not a DMA unit.
+    fn compute_next_event(&mut self) -> u64 {
+        self.other_event = self.compute_other_event();
+        self.other_event.min(self.dma_step_at)
+    }
+
+    fn compute_other_event(&self) -> u64 {
         let mut e = self.line_end();
         if !self.in_hblank {
             e = e.min(self.hblank_start());
@@ -175,10 +184,18 @@ impl System {
             .min(self.sio0.next_event())
             .min(self.spu.next_event())
             .min(self.spu_dma_at)
-            .min(self.dma_step_at)
     }
 
     fn run_events(&mut self) {
+        // Only a DMA unit due (the common case under a list or block transfer): run it and
+        // skip the rest.
+        if self.now < self.other_event {
+            while self.now >= self.dma_step_at {
+                self.dma_step();
+            }
+            self.next_event = if self.dma_run.is_some() { self.other_event.min(self.dma_step_at) } else { self.compute_next_event() };
+            return;
+        }
         loop {
             let now = self.now;
             if !self.in_hblank && now >= self.hblank_start() {
