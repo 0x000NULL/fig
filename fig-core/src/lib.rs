@@ -29,9 +29,10 @@ use system::System;
 
 /// The CPU clock (psx-spx "CPU Specifications"): 33.8688 MHz.
 pub const CPU_HZ: u32 = 33_868_800;
-/// CPU cycles in an NTSC frame (263 lines of 2152.5 cycles), the upper bound one
-/// [`Psx::run_frame`] runs when no VBlank arrives (a display range that never reaches it).
-pub const CYCLES_PER_FRAME: u64 = 263 * 4305 / 2;
+/// CPU cycles in an NTSC frame (263 lines of 2152.5 cycles).
+pub const CYCLES_PER_FRAME: u64 = system::frame_cycles(false);
+/// CPU cycles in a PAL frame (314 lines of 2148 cycles).
+pub const CYCLES_PER_FRAME_PAL: u64 = system::frame_cycles(true);
 
 /// The whole machine.
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
@@ -104,10 +105,11 @@ impl Psx {
         Ok(self.boot.insert(info))
     }
 
-    /// Runs to the next VBlank (or one frame's worth of cycles), or until the kernel halts.
+    /// Runs to the next VBlank. The bound, for a machine with no VBlank coming, is the longer
+    /// (PAL) frame: an NTSC bound cut every PAL frame short, so each PAL VBlank took two calls.
     pub fn run_frame(&mut self) {
         self.sys.frame_done = false;
-        let limit = self.sys.now + CYCLES_PER_FRAME + 4096;
+        let limit = self.sys.now + CYCLES_PER_FRAME_PAL + 4096;
         while !self.sys.frame_done && self.sys.now < limit {
             if self.sys.kernel.halted.is_some() {
                 // A stopped machine still keeps time (and VBlanks) for the frontends.
@@ -170,6 +172,11 @@ impl Psx {
     /// guest's accesses.
     pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
         self.sys.spu.drain(out);
+    }
+
+    /// PAL video mode (GP1(08h) bit 3, GPUSTAT bit 20): 314-line frames at about 50.2 Hz.
+    pub fn pal(&self) -> bool {
+        self.sys.gpu.pal()
     }
 
     /// CPU cycles since power-on.

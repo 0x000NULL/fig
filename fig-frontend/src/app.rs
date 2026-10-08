@@ -295,7 +295,8 @@ impl Session {
 
     /// Seconds of rewind to keep (0 = off).
     pub fn set_rewind_seconds(&mut self, secs: u32) {
-        self.rewind.set_capacity((secs as f64 * config::fps() / REWIND_EVERY as f64).round() as usize);
+        // The NTSC rate, the higher: a PAL game keeps a little more than `secs`.
+        self.rewind.set_capacity((secs as f64 * config::fps(false) / REWIND_EVERY as f64).round() as usize);
     }
 
     /// The buttons held (`input::PSX_BUTTONS` order).
@@ -336,7 +337,7 @@ impl Session {
 
     /// Play time as the design counts it: frames rendered by the machine.
     pub fn play_secs(&self) -> u64 {
-        frames_to_secs(self.console.frame_count(), config::fps())
+        frames_to_secs(self.console.frame_count(), config::fps(self.console.psx.pal()))
     }
 
     pub fn show_toast(&mut self, text: impl Into<String>) {
@@ -741,7 +742,7 @@ impl App {
             eprintln!("resume state: {e:#}");
         }
         s.flush_save();
-        self.library.record_played(&s.rom, frames_to_secs(s.frames, config::fps()));
+        self.library.record_played(&s.rom, frames_to_secs(s.frames, config::fps(s.console.psx.pal())));
     }
 
     /// Initial window size: `--scale N` means a 320x240 picture at N plus the head and the foot,
@@ -1312,7 +1313,7 @@ impl App {
                 if self.opts.fullspeed {
                     return;
                 }
-                let base_period = config::frame_period();
+                let base_period = config::frame_period(s.console.psx.pal());
                 if s.fast {
                     if let Some(n) = self.ff_limit.filter(|n| *n > 1) {
                         s.pacer.wait(base_period / n);
@@ -1487,7 +1488,7 @@ mod tests {
         for _ in 0..80 {
             s.step();
         }
-        let cap = (config::fps() / REWIND_EVERY as f64).round() as usize;
+        let cap = (config::fps(false) / REWIND_EVERY as f64).round() as usize;
         assert_eq!(s.rewind.len(), cap, "one second of states");
         let now = s.console.frame_count();
         assert!(s.rewind_step());

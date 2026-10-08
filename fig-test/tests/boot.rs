@@ -30,6 +30,26 @@ fn check(rel: &str, pc: u32, text_size: u32) {
     assert_eq!(&psx.sys.mem.ram[0x1_0000..0x1_0000 + n], &file[0x800..0x800 + n], "{rel}: text loaded at 80010000h");
 }
 
+/// M7 (PAL): in PAL video mode, one `run_frame` is one 314-line frame, VBlank to VBlank.
+#[test]
+fn a_pal_frame_is_one_run_frame() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut psx = fig_test::open(&root.join("tests/roms/bin/hello.exe")).unwrap();
+    for pal in [false, true, false] {
+        psx.sys.gpu.gp1(0x0800_0000 | (pal as u32) << 3);
+        psx.run_frame(); // the frame the mode changed in
+        // A frame ends on the instruction that crosses VBlank: a few cycles over, never a line.
+        assert_eq!(psx.pal(), pal);
+        let want = if pal { fig_core::CYCLES_PER_FRAME_PAL } else { fig_core::CYCLES_PER_FRAME };
+        for _ in 0..3 {
+            let before = psx.cycles();
+            psx.run_frame();
+            let got = psx.cycles() - before;
+            assert!(got.abs_diff(want) <= 64, "pal {pal}: a run_frame of {got} cycles, want {want}");
+        }
+    }
+}
+
 #[test]
 fn cop_exe_boots_to_entry() {
     check("ps1-tests/cpu/cop/cop.exe", 0x8001_1BF8, 0x3800);

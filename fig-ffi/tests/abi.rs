@@ -519,6 +519,28 @@ fn pal_is_fixed_and_cross_region_swaps_are_refused() {
     unsafe { fb_fig_destroy(ntsc_core) };
 }
 
+/// M7 (PAL): one fb_fig_run_frame in the GPU's PAL mode is one 314-line frame, so a core runs at
+/// the fps it reports. v0.1.0 cut each PAL frame at an NTSC frame's length, and a PAL VBlank
+/// took two calls.
+#[test]
+fn a_pal_frame_is_one_run_frame() {
+    let core = exe_core(&hello());
+    run(core, 10);
+    fig_ffi::machine_mut(unsafe { &mut *core }).sys.gpu.gp1(0x0800_0008);
+    run(core, 1); // the frame the mode changed in
+    let mut buf = vec![0i16; 2 * 9600];
+    while unsafe { fb_fig_audio_read(core, buf.as_mut_ptr(), 9600) } > 0 {}
+    let mut made = 0;
+    for _ in 0..50 {
+        run(core, 1);
+        made += unsafe { fb_fig_audio_read(core, buf.as_mut_ptr(), 9600) };
+    }
+    // 50 frames at 1411200/28103 fps: 48000 * 50 * 28103 / 1411200 = 47794.
+    let want = 48_000.0 * 50.0 * 28_103.0 / 1_411_200.0;
+    assert!((made as f64 - want).abs() < 48.0, "{made} vs {want}: within a millisecond");
+    unsafe { fb_fig_destroy(core) };
+}
+
 #[test]
 fn disc_id_is_snprintf_style() {
     let d = TwoFileDisc::new("SCUS_941.63", None);

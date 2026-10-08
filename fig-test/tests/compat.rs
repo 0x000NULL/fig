@@ -12,6 +12,12 @@
 //! `swap = [{ at = N, cue = "..." }]` changes discs after frame N the way a player does
 //! (`Psx::swap_disc`: the door opens, stays open 60 frames, closes on the new disc): the
 //! multi-disc checkpoints (M7). The swapped-in disc's files are sha1-checked too.
+//!
+//! `pal = true` marks a PAL disc (M7). At every shot, each title is checked for its region's
+//! video: GetID's region letter (E for PAL, from the licence sector), the GPU's video mode
+//! (GP1(08h) bit 3, GPUSTAT bit 20), and the frame length: the 30 frames before the shot
+//! average 314 or 263 lines of the console's line length, within 1%. (One frame alone can run
+//! a few lines short or long when the game moves its display range, which moves VBlank.)
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,6 +36,8 @@ struct Title {
     reboot_at: Option<u32>,
     #[serde(default)]
     swap: Vec<Swap>,
+    #[serde(default)]
+    pal: bool,
     #[serde(default)]
     shot: Vec<Shot>,
 }
@@ -94,6 +102,8 @@ fn compat_titles() {
             }
         }
         let mut psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
+        let region = psx.sys.cdrom.disc.as_mut().unwrap().licence_region();
+        assert_eq!(region == b'E', t.pal, "{}: GetID's region letter {}", t.name, region as char);
         let b = psx.boot.as_ref().unwrap();
         assert_eq!(b.path.as_deref(), Some(t.boot.path.as_str()), "{}: boot file", t.name);
         assert_eq!(format!("{:08x}", psx.cpu.pc), t.boot.pc, "{}: entry PC", t.name);
@@ -109,12 +119,30 @@ fn compat_titles() {
                 std::fs::create_dir_all(&out).unwrap();
             }
             let mut bad = Vec::new();
+            const AVERAGE: usize = 30;
+            let mut ends = std::collections::VecDeque::from([psx.cycles()]);
             let mut check = |f: u32, p: &mut fig_core::Psx| {
+                if ends.back().is_some_and(|&c| c > p.cycles()) {
+                    ends.clear(); // a reboot: the clock starts again
+                }
+                ends.push_back(p.cycles());
+                if ends.len() > AVERAGE + 1 {
+                    ends.pop_front();
+                }
                 for s in t.swap.iter().filter(|s| s.at == f) {
                     let disc = fig_test::open_disc(&dir.join(&s.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
                     p.swap_disc(disc);
                 }
                 for s in t.shot.iter().filter(|s| s.frame == f) {
+                    let gpu = &p.sys.gpu;
+                    assert_eq!(gpu.pal(), t.pal, "{} {}: the GPU's video mode", t.name, s.name);
+                    assert_eq!(gpu.status() >> 20 & 1 == 1, t.pal, "{} {}: GPUSTAT bit 20", t.name, s.name);
+                    let want = fig_core::system::frame_cycles(t.pal);
+                    let n = ends.len() as u64 - 1;
+                    if n > 0 {
+                        let mean = (ends.back().unwrap() - ends.front().unwrap()) / n;
+                        assert!(mean.abs_diff(want) <= want / 100, "{} {}: frames of {mean} cycles over {n}, want {want}", t.name, s.name);
+                    }
                     let got = format!("{:016x}", fig_test::frame_hash(p));
                     if record {
                         fig_test::write_png(p, &out.join(format!("{}-{}.png", t.name, s.name))).unwrap();

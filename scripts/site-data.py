@@ -16,7 +16,9 @@ the zip to the site's publish-build.sh), then build, sign and deploy there.
 compat.txt. Each [[title]] of tests/compat.toml has its status and note in STATUS below; a new
 entry without one is an error, so every row is a decision. Entries for the same game (sotn and
 sotn-save, or a game's discs) are one row, at the best status any of them reached, with the
-notes of every entry at that status joined in file order.
+notes of every entry at that status joined in file order. A game's releases are separate rows
+(the region, the cue name's first parenthesis: Spyro (USA) and Spyro (Europe, Australia)), each
+with its own serial; the launcher matches by serial first.
 The title is the launcher's display_title of the cue sheet's name. The serial is the disc's
 product code, from the boot file compat.toml pins (SYSTEM.CNF's BOOT: SLUS_000.67 -> SLUS-00067),
 so no disc is needed; for a multi-disc game it is the first disc's. The status words are the
@@ -36,6 +38,7 @@ STATUS = {
     "sotn-save": ("in-game", "the prologue won and Alucard played to the first save room; saves, and continues after a reboot"),
     "crash": ("in-game", "N. Sanity Beach"),
     "spyro": ("in-game", "the Artisans world: Nestor freed"),
+    "spyro-pal": ("in-game", "PAL, 50 Hz: the Artisans world, Nestor freed"),
     "ff7-disc1": ("in-game", "the opening movie over Midgar into the bombing mission"),
     "ff7-battle": ("in-game", "the opening into the first battle, won"),
     "ff7-disc2": ("menus", "a New Game on disc 2 asks for disc 1, and the swap is accepted"),
@@ -66,6 +69,12 @@ def display_title(file_name):
     return ": ".join(parts)
 
 
+def region(file_name):
+    """The release: the cue name's first parenthesis, "USA" or "Europe, Australia"."""
+    m = re.search(r"\(([^)]*)\)", os.path.basename(file_name))
+    return m[1] if m else ""
+
+
 def norm(title):
     return "".join(c.lower() for c in title if c.isascii() and c.isalnum())
 
@@ -88,7 +97,7 @@ def compat_rows(titles=None, status=STATUS):
     for t in titles:
         st, note = status[t["name"]]
         title = display_title(t["cue"])
-        key = norm(title)
+        key = (norm(title), region(t["cue"]))
         codes.setdefault(key, serial(t.get("boot", {}).get("path", "")))
         if key not in best or RANK[st] > RANK[best[key][1]]:
             best[key] = (title, st, [note])
@@ -111,6 +120,9 @@ def self_test():
     status = {"a": ("menus", "menu"), "b": ("in-game", "level 1"), "c": ("in-game", "level 2")}
     got = compat_rows(titles, status)
     assert got == [("The Game", "SLUS-01234", "in-game", "level 1; level 2")], got
+    eu = "Game, The (Europe) (En,Fr)/Game, The (Europe) (En,Fr).cue"
+    pal = compat_rows(titles + [{"name": "e", "cue": eu, "boot": {"path": "SCES_012.36;1"}}], status | {"e": ("menus", "PAL")})
+    assert pal == got + [("The Game", "SCES-01236", "menus", "PAL")], pal
     assert serial("TEKKEN3\\SLUS_004.02;1") == "SLUS-00402"
     assert serial("slus_005.94;1") == "SLUS-00594"
     try:

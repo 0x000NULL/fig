@@ -24,6 +24,13 @@ pub const PAL_LINES: u32 = 314;
 const NTSC_LINE_HALF: u64 = 4305;
 const PAL_LINE_HALF: u64 = 4296; // PAL mode on an NTSC console: 2147.8 (psx-spx "Timings")
 
+/// CPU cycles from one VBlank to the next, non-interlaced: 263 lines of 2152.5 (NTSC mode),
+/// 314 of 2148 (PAL mode). `Psx::run_frame` stops on the instruction that crosses VBlank, so a
+/// measured frame runs a few cycles over.
+pub const fn frame_cycles(pal: bool) -> u64 {
+    if pal { PAL_LINES as u64 * PAL_LINE_HALF / 2 } else { NTSC_LINES as u64 * NTSC_LINE_HALF / 2 }
+}
+
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct System {
     pub mem: Memory,

@@ -15,14 +15,16 @@ pub const SCREEN_H: usize = crate::glue::PIC_H;
 pub const SCREEN: crate::ui::Screen = crate::ui::Screen { w: SCREEN_W as u32, h: SCREEN_H as u32 };
 
 /// Emulated frame rate: the CPU clock over an NTSC frame (263 lines of 2152.5 cycles, about
-/// 59.827 Hz).
-pub fn fps() -> f64 {
-    fig_core::CPU_HZ as f64 / fig_core::CYCLES_PER_FRAME as f64
+/// 59.827 Hz) or, in the GPU's PAL mode (`Psx::pal`), a PAL frame (314 lines of 2148, about
+/// 50.215 Hz).
+pub fn fps(pal: bool) -> f64 {
+    let frame = if pal { fig_core::CYCLES_PER_FRAME_PAL } else { fig_core::CYCLES_PER_FRAME };
+    fig_core::CPU_HZ as f64 / frame as f64
 }
 
 /// One emulated frame of wall time.
-pub fn frame_period() -> Duration {
-    Duration::from_secs_f64(1.0 / fps())
+pub fn frame_period(pal: bool) -> Duration {
+    Duration::from_secs_f64(1.0 / fps(pal))
 }
 
 /// The audio rate: the SPU's 44.1 kHz (silence until M6).
@@ -108,9 +110,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fps_is_ntsc() {
-        assert!((fps() - 59.827).abs() < 1e-3, "{}", fps());
-        assert!((frame_period().as_secs_f64() - 1.0 / fps()).abs() < 1e-9);
+    fn fps_is_ntsc_or_pal() {
+        assert!((fps(false) - 59.827).abs() < 1e-3, "{}", fps(false));
+        assert!((fps(true) - 50.215).abs() < 1e-3, "{}", fps(true));
+        for pal in [false, true] {
+            assert!((frame_period(pal).as_secs_f64() - 1.0 / fps(pal)).abs() < 1e-9);
+        }
         assert_eq!(SCREEN, crate::ui::Screen { w: 256, h: 192 });
     }
 

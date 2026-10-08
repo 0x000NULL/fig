@@ -148,7 +148,7 @@ fn bench(cli: &Cli) -> Result<()> {
     println!(
         "bench {title:?} frames={frames} fps={:.1} speed={:.2}x worst={:.2}ms worst60={:.2}ms p99={:.2}ms p999={:.2}ms hash={:016x}",
         frames as f64 / dt,
-        frames as f64 / dt / config::fps(),
+        frames as f64 / dt / config::fps(console.psx.pal()),
         worst * 1000.0,
         worst60 * 1000.0,
         pct(0.99),
