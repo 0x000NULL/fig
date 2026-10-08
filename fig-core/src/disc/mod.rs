@@ -152,6 +152,22 @@ impl Disc {
         Disc::new(vec![t], source)
     }
 
+    /// The region of the license string in sector 4 (LBA 154): `E` (Europe), `A` (America), or
+    /// `I` (Japan, or no license string). psx-spx "CDROM Disk Format": line 2 at 20h reads
+    /// "Sony Computer Entertainment Euro" + " pe", "... Amer" + "  ica" or "... Inc.".
+    pub fn licence_region(&mut self) -> u8 {
+        let mut raw = [0u8; SECTOR];
+        if self.read_raw(LEAD_IN + 4, &mut raw).is_err() {
+            return b'I';
+        }
+        let line2 = &raw[24 + 0x20..24 + 0x40];
+        match line2 {
+            b"Sony Computer Entertainment Euro" => b'E',
+            b"Sony Computer Entertainment Amer" => b'A',
+            _ => b'I',
+        }
+    }
+
     /// One past the last sector of the program area (the lead-out's LBA).
     pub fn lead_out(&self) -> u32 {
         self.tracks.last().map_or(LEAD_IN, |t| t.end)

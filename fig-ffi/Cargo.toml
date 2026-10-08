@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "Fig's C ABI for the Fruit Basket iOS and Android apps (fruit-basket-ios docs/CORE-ABI.md, prefix fb_fig_; v1.3 drafted at M4). An rlib: each app's one native library links it."
+description = "Fig's C ABI for the Fruit Basket iOS and Android apps (CORE-ABI v1.3, docs/ffi-v1.3.md, prefix fb_fig_). An rlib: each app's one native library links it."
 
 [lib]
 crate-type = ["rlib"]

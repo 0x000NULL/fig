@@ -44,6 +44,25 @@ fn sector(lba: u32, data: &[u8]) -> [u8; SECTOR] {
 
 /// Builds the disc. Files are `(path, contents)`.
 pub fn build(files: &[(&str, Vec<u8>)]) -> Disc {
+    let image = image(files);
+    let total = (image.len() / SECTOR) as u32;
+    let track = Track {
+        number: 1,
+        kind: TrackKind::Mode2,
+        sector_size: SECTOR as u16,
+        gap_start: LEAD_IN,
+        stored_start: LEAD_IN,
+        start: LEAD_IN,
+        end: LEAD_IN + total,
+        file: 0,
+        file_offset: 0,
+    };
+    Disc::new(vec![track], Box::new(MemSource(vec![image])))
+}
+
+/// The disc's one data track as a raw Mode2/2352 image (a `.bin`, starting at 00:02:00), for
+/// tests that serve the bytes themselves (CORE-ABI v1.3 `FbFile` callbacks).
+pub fn image(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     // Directory tree: dir path ("" = root) -> child names (dirs and files).
     let mut dirs: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
     dirs.insert(String::new(), Vec::new());
@@ -118,16 +137,38 @@ pub fn build(files: &[(&str, Vec<u8>)]) -> Disc {
     for (i, s) in vol.iter().enumerate() {
         image.extend_from_slice(&sector(LEAD_IN + i as u32, s));
     }
-    let track = Track {
-        number: 1,
-        kind: TrackKind::Mode2,
-        sector_size: SECTOR as u16,
-        gap_start: LEAD_IN,
-        stored_start: LEAD_IN,
-        start: LEAD_IN,
-        end: LEAD_IN + total as u32,
-        file: 0,
-        file_offset: 0,
-    };
-    Disc::new(vec![track], Box::new(MemSource(vec![image])))
+    image
+}
+
+/// Writes `text` into sector 4's user data (LBA 154), where licensed discs carry "Licensed by
+/// Sony Computer Entertainment ..." and the region (psx-spx; [`Disc::licence_region`]).
+pub fn with_licence(mut image: Vec<u8>, text: &[u8]) -> Vec<u8> {
+    let at = 4 * SECTOR + 24;
+    image[at..at + text.len()].copy_from_slice(text);
+    image
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// psx-spx "CDROM Disk Format": line 1 is 32 bytes, line 2 starts at 20h.
+    fn licence(line2: &[u8]) -> Vec<u8> {
+        let mut t = b"          Licensed  by          ".to_vec();
+        t.extend_from_slice(line2);
+        t
+    }
+
+    #[test]
+    fn the_licence_string_gives_the_region() {
+        let files = [("PSX.EXE;1", vec![0u8; 16])];
+        let disc = |img: Vec<u8>| {
+            let track = build(&files).tracks[0].clone();
+            Disc::new(vec![track], Box::new(MemSource(vec![img])))
+        };
+        assert_eq!(disc(image(&files)).licence_region(), b'I', "no licence string");
+        assert_eq!(disc(with_licence(image(&files), &licence(b"Sony Computer Entertainment Euro pe   "))).licence_region(), b'E');
+        assert_eq!(disc(with_licence(image(&files), &licence(b"Sony Computer Entertainment Amer  ica "))).licence_region(), b'A');
+        assert_eq!(disc(with_licence(image(&files), &licence(b"Sony Computer Entertainment Inc.\n"))).licence_region(), b'I');
+    }
 }

@@ -121,6 +121,19 @@ pub fn boot_exe(psx: &mut Psx, bytes: &[u8]) -> Result<BootInfo, BootError> {
     Ok(BootInfo { header: exe.header, cnf: None, path: None, entry })
 }
 
+/// The disc's boot file as `boot_disc` would load it (SYSTEM.CNF's BOOT path, or PSX.EXE;1),
+/// checked to be on the disc, without booting anything.
+pub fn boot_file(disc: &mut Disc) -> Result<String, BootError> {
+    let cnf = match iso9660::find(disc, "SYSTEM.CNF;1") {
+        Ok(e) => SystemCnf::parse(&iso9660::read(disc, &e)?),
+        Err(DiscError::NotFound(_)) => SystemCnf::default(),
+        Err(e) => return Err(e.into()),
+    };
+    let path = cnf.boot_path().to_string();
+    iso9660::find(disc, &path)?;
+    Ok(path)
+}
+
 /// Boots the disc: SYSTEM.CNF (or PSX.EXE), the boot file, its argument at 00000180h.
 pub fn boot_disc(psx: &mut Psx, disc: &mut Disc) -> Result<BootInfo, BootError> {
     let cnf = match iso9660::find(disc, "SYSTEM.CNF;1") {
@@ -182,6 +195,15 @@ mod tests {
         assert_eq!((info.entry.sp, info.entry.fp), (0x801F_FF00, 0x801F_FF00), "SYSTEM.CNF STACK replaces the header's");
         assert_eq!(info.entry.pc, 0x8001_0010);
         assert_eq!(&psx.sys.mem.ram[0x180..0x18C], b"hello world\0");
+    }
+
+    #[test]
+    fn boot_file_names_what_boot_disc_loads() {
+        let cnf = b"BOOT = cdrom:\\SLUS_000.01;1\r\n".to_vec();
+        let mut disc = testdisc::build(&[("SYSTEM.CNF;1", cnf), ("SLUS_000.01;1", sample())]);
+        assert_eq!(boot_file(&mut disc).unwrap(), "SLUS_000.01;1");
+        assert_eq!(boot_file(&mut testdisc::build(&[("PSX.EXE;1", sample())])).unwrap(), "PSX.EXE;1");
+        assert!(boot_file(&mut testdisc::build(&[("README.TXT;1", vec![1])])).is_err(), "nothing to boot");
     }
 
     #[test]

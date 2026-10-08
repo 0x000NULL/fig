@@ -146,6 +146,15 @@ impl Psx {
         self.sys.cdrom.open_lid(&mut self.sys.irq)
     }
 
+    /// Takes the disc out for good (a power cycle that keeps the media): the one waiting in a
+    /// swap if one is in progress, else the one in the drive. The machine is left without one.
+    pub fn take_disc(&mut self) -> Option<Disc> {
+        match self.swap.take() {
+            Some((_, waiting)) => Some(waiting),
+            None => self.sys.cdrom.disc.take(),
+        }
+    }
+
     /// Closes the drive door with `disc` inside, or empty.
     pub fn close_lid(&mut self, disc: Option<Disc>) {
         self.swap = None;

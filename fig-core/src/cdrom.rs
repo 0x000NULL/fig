@@ -678,16 +678,8 @@ impl Cdrom {
         if d.tracks.first().is_some_and(|t| t.kind == TrackKind::Audio) {
             return (ERROR, vec![0x0A, 0x90, 0, 0, 0, 0, 0, 0]);
         }
-        let mut raw = [0u8; disc::SECTOR];
-        let text = d.read_raw(disc::LEAD_IN + 4, &mut raw).map(|_| raw[24..24 + 80].to_vec()).unwrap_or_default();
-        let has = |w: &[u8]| text.windows(w.len()).any(|x| x == w);
-        let region = if has(b"Europe") {
-            b'E'
-        } else if has(b"America") {
-            b'A'
-        } else {
-            b'I'
-        };
+        // The licence text splits the word ("... Amer" + "  ica"), so match its line 2 whole.
+        let region = d.licence_region();
         (COMPLETE, vec![0x02, 0x00, 0x20, 0x00, b'S', b'C', b'E', region])
     }
 
