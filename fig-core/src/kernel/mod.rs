@@ -573,4 +573,20 @@ mod tests {
         assert_eq!(at, CONF_VALUES);
         assert_eq!([rd32(&sys, at), rd32(&sys, at + 4), rd32(&sys, at + 8)], [4, 16, 0x801F_FF00]);
     }
+
+    #[test]
+    fn the_kernel_follows_a_game_s_own_pcb_and_tcbs() {
+        // Metal Gear Solid points 80000108h at its own PCB and 80000110h at its own TCB array,
+        // and preempts by writing that PCB: the kernel must find both through the table.
+        let mut sys = System::new();
+        let mut cpu = Cpu::default();
+        install(&mut sys, &mut cpu, &SystemCnf::default());
+        let (pcb, tcbs) = (0x8010_0000u32, 0x8010_0010u32);
+        wr32(&mut sys, TABLE_OF_TABLES + 8, pcb);
+        wr32(&mut sys, TABLE_OF_TABLES + 0x10, tcbs);
+        wr32(&mut sys, TABLE_OF_TABLES + 0x14, 2 * 0xC0);
+        wr32(&mut sys, pcb, tcbs + 0xC0);
+        assert_eq!(exc::current_tcb(&sys), tcbs + 0xC0);
+        assert_eq!(exc::tcb_table(&sys), (tcbs, 2));
+    }
 }

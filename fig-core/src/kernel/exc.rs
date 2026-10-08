@@ -45,8 +45,21 @@ pub const TCB_LO: u32 = 0x90;
 pub const TCB_SR: u32 = 0x94;
 pub const TCB_CAUSE: u32 = 0x98;
 
+/// The current TCB, through the table of tables (psx-spx: 80000108h points to the PCB, whose
+/// first word is the current TCB). Games may point it elsewhere: Metal Gear Solid installs its
+/// own PCB and TCB array and preempts by writing the PCB from an interrupt handler.
 pub fn current_tcb(sys: &System) -> u32 {
-    rd32(sys, PCB)
+    rd32(sys, rd32(sys, TABLE_OF_TABLES + 8))
+}
+
+/// The TCB array (80000110h) and its entry count (80000114h / C0h).
+pub fn tcb_table(sys: &System) -> (u32, u32) {
+    (rd32(sys, TABLE_OF_TABLES + 0x10), rd32(sys, TABLE_OF_TABLES + 0x14) / 0xC0)
+}
+
+/// The EvCB array (80000120h) and its entry count (80000124h / 1Ch).
+pub fn evcb_table(sys: &System) -> (u32, u32) {
+    (rd32(sys, TABLE_OF_TABLES + 0x20), rd32(sys, TABLE_OF_TABLES + 0x24) / 0x1C)
 }
 
 pub fn element_addr(k: u32) -> u32 {
@@ -304,7 +317,8 @@ fn syscall(sys: &mut System, cpu: &mut Cpu) -> Flow {
         3 => {
             let new = rd32(sys, tcb + TCB_REGS + 5 * 4);
             wr32(sys, tcb + TCB_REGS + 2 * 4, 1);
-            wr32(sys, PCB, new);
+            let pcb = rd32(sys, TABLE_OF_TABLES + 8);
+            wr32(sys, pcb, new);
         }
         _ => {
             sys.kernel.tasks.push(Task::SyscallTail);

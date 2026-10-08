@@ -506,8 +506,9 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
             0
         }
         (1, 0x20) => {
-            for i in 0..sys.kernel.evcb_count {
-                let e = sys.kernel.evcb_base + i * 0x1C;
+            let (base, count) = exc::evcb_table(sys);
+            for i in 0..count {
+                let e = base + i * 0x1C;
                 if rd32(sys, e) == a0 && rd32(sys, e + 8) == a1 && rd32(sys, e + 4) == 0x4000 && rd32(sys, e + 12) == 0x2000 {
                     wr32(sys, e + 4, 0x2000);
                 }
@@ -531,8 +532,14 @@ pub fn call(sys: &mut System, cpu: &mut Cpu, table: u32, n: u32) {
             exc::dequeue(sys, a0, a1);
             0
         }
-        (2, 0x04) => (0..sys.kernel.evcb_count).find(|&i| rd32(sys, sys.kernel.evcb_base + i * 0x1C + 4) == 0).unwrap_or(0xFFFF_FFFF),
-        (2, 0x05) => (0..sys.kernel.tcb_count).find(|&i| rd32(sys, sys.kernel.tcb_base + i * 0xC0) == 0x1000).unwrap_or(0xFFFF_FFFF),
+        (2, 0x04) => {
+            let (base, count) = exc::evcb_table(sys);
+            (0..count).find(|&i| rd32(sys, base + i * 0x1C + 4) == 0).unwrap_or(0xFFFF_FFFF)
+        }
+        (2, 0x05) => {
+            let (base, count) = exc::tcb_table(sys);
+            (0..count).find(|&i| rd32(sys, base + i * 0xC0) == 0x1000).unwrap_or(0xFFFF_FFFF)
+        }
         (2, 0x06) => {
             // ExceptionHandler called directly: enter as from the vector.
             exc::entry(sys, cpu);
@@ -838,17 +845,20 @@ impl Kernel {
 
 fn evcb(sys: &System, handle: u32) -> Option<u32> {
     let i = handle & 0xFFFF;
-    (handle >> 24 == 0xF1 && i < sys.kernel.evcb_count).then(|| sys.kernel.evcb_base + i * 0x1C)
+    let (base, count) = exc::evcb_table(sys);
+    (handle >> 24 == 0xF1 && i < count).then(|| base + i * 0x1C)
 }
 
 fn tcb(sys: &System, handle: u32) -> Option<u32> {
     let i = handle & 0xFFFF;
-    (handle >> 24 == 0xFF && i < sys.kernel.tcb_count).then(|| sys.kernel.tcb_base + i * 0xC0)
+    let (base, count) = exc::tcb_table(sys);
+    (handle >> 24 == 0xFF && i < count).then(|| base + i * 0xC0)
 }
 
 fn open_event(sys: &mut System, class: u32, spec: u32, mode: u32, func: u32) -> u32 {
-    for i in 0..sys.kernel.evcb_count {
-        let e = sys.kernel.evcb_base + i * 0x1C;
+    let (base, count) = exc::evcb_table(sys);
+    for i in 0..count {
+        let e = base + i * 0x1C;
         if rd32(sys, e + 4) == 0 {
             wr32(sys, e, class);
             wr32(sys, e + 4, 0x1000);
@@ -862,8 +872,9 @@ fn open_event(sys: &mut System, class: u32, spec: u32, mode: u32, func: u32) -> 
 }
 
 fn open_th(sys: &mut System, pc: u32, sp: u32, gp: u32) -> u32 {
-    for i in 0..sys.kernel.tcb_count {
-        let t = sys.kernel.tcb_base + i * 0xC0;
+    let (base, count) = exc::tcb_table(sys);
+    for i in 0..count {
+        let t = base + i * 0xC0;
         if rd32(sys, t) == 0x1000 {
             wr32(sys, t, 0x4000);
             wr32(sys, t + 4, 0x1000);
@@ -880,8 +891,9 @@ fn open_th(sys: &mut System, pc: u32, sp: u32, gp: u32) -> u32 {
 /// One step of DeliverEvent from EvCB `next`: ready events get marked, callback events run
 /// their function (a guest call; scanning resumes after it).
 pub fn deliver_step(sys: &mut System, cpu: &mut Cpu, class: u32, spec: u32, next: u32) -> Flow {
-    for i in next..sys.kernel.evcb_count {
-        let e = sys.kernel.evcb_base + i * 0x1C;
+    let (base, count) = exc::evcb_table(sys);
+    for i in next..count {
+        let e = base + i * 0x1C;
         if rd32(sys, e + 4) != 0x2000 || rd32(sys, e) != class || rd32(sys, e + 8) != spec {
             continue;
         }
