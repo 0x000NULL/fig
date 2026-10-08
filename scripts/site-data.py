@@ -37,10 +37,11 @@ STATUS = {
     "crash": ("in-game", "N. Sanity Beach"),
     "spyro": ("in-game", "the Artisans world: Nestor freed"),
     "ff7-disc1": ("in-game", "the opening movie over Midgar into the bombing mission"),
-    "ff7-disc2": ("nothing", "not run yet"),
+    "ff7-disc2": ("menus", "a New Game on disc 2 asks for disc 1, and the swap is accepted"),
     "ff7-disc3": ("nothing", "not run yet"),
     "mgs-disc1": ("boots", "the opening briefing"),
-    "mgs-disc2": ("nothing", "not run yet"),
+    "mgs-disc2": ("menus", "a New Game on disc 2 asks for disc 1, and the swap is accepted"),
+    "mgs-dock": ("in-game", "the dock, in play after the first codec call"),
     "tekken3": ("in-game", "an Arcade fight"),
 }
 

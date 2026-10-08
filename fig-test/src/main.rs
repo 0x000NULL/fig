@@ -62,6 +62,9 @@ struct Args {
     /// Compare VRAM at the end with a hardware dump (ps1-tests vram.png); differences exit 1.
     #[arg(long)]
     vram_ref: Option<PathBuf>,
+    /// Change discs after a frame, as a player does (Psx::swap_disc): FRAME:PATH, repeatable.
+    #[arg(long)]
+    swap: Vec<String>,
     /// Write the sound as a 44.1 kHz stereo WAV (from --wav-from on).
     #[arg(long)]
     wav: Option<PathBuf>,
@@ -119,9 +122,18 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     };
     let start = std::time::Instant::now();
     let mut shot_err = None;
+    let mut swaps = Vec::new();
+    for spec in &args.swap {
+        let (f, p) = spec.split_once(':').ok_or_else(|| anyhow::anyhow!("--swap FRAME:PATH"))?;
+        swaps.push((f.parse::<u32>()?, fig_test::open_disc(std::path::Path::new(p))?));
+    }
     let mut sound: Vec<[i16; 2]> = Vec::new();
     let mut chunk = Vec::new();
     fig_test::run_with_input_from(&mut psx, &script, first, args.frames, |f, p| {
+        while let Some(i) = swaps.iter().position(|(at, _)| *at == f) {
+            let (_, disc) = swaps.remove(i);
+            p.swap_disc(disc);
+        }
         if args.wav.is_some() {
             p.drain_audio(&mut chunk);
             if f > args.wav_from {

@@ -1,0 +1,18 @@
+# Final Fantasy VII (USA) disc 2 from a cold boot: CROSS during its opening credits brings up
+# the title, UP to NEW GAME, CIRCLE. Disc 2 asks for disc 1 ("Please insert DISC 1");
+# compat.toml swaps it in at frame 2400 and the game goes on from disc 1 into the opening movie.
+
+[[step]]
+at = 1500
+buttons = ["CROSS"]
+frames = 6
+
+[[step]]
+at = 1900
+buttons = ["UP"]
+frames = 6
+
+[[step]]
+at = 2000
+buttons = ["CIRCLE"]
+frames = 6

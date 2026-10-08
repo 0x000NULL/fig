@@ -1,0 +1,34 @@
+# Metal Gear Solid (USA) disc 1, scripted on the pad from a cold boot: START during the intro
+# goes to the title, START opens its menu on NEW GAME, CIRCLE (MGS confirms with CIRCLE) starts
+# it, CIRCLE takes NORMAL. The dock opening and the first codec call (voiced) play with no input;
+# then Snake, in the dock, walks north and west.
+
+[[step]]
+at = 2000
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 2400
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 2700
+buttons = ["CIRCLE"]
+frames = 6
+
+[[step]]
+at = 3000
+buttons = ["CIRCLE"]
+frames = 6
+
+[[step]]
+at = 11500
+buttons = ["UP"]
+frames = 90
+
+[[step]]
+at = 11700
+buttons = ["LEFT"]
+frames = 60

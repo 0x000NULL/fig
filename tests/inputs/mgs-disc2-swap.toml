@@ -1,0 +1,28 @@
+# Metal Gear Solid (USA) disc 2 from a cold boot, through the same menu as mgs-dock.toml: a NEW
+# GAME on disc 2 asks for disc 1 ("Insert DISC 1."); compat.toml swaps it in at frame 3800 and
+# START, as the prompt says ("Press the Start Button after inserting DISC 1."), continues on it.
+
+[[step]]
+at = 2000
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 2400
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 2700
+buttons = ["CIRCLE"]
+frames = 6
+
+[[step]]
+at = 3000
+buttons = ["CIRCLE"]
+frames = 6
+
+[[step]]
+at = 4000
+buttons = ["START"]
+frames = 6

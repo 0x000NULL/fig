@@ -215,7 +215,7 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Crash Bandicoot (USA) | `SCUS_949.00;1` | 8003E018h | 801FFFF0h | |
 | Spyro the Dragon (USA) | `SCUS_942.28;1` | 8005B8E0h | 801FFFF0h | |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | |
-| Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
+| Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M7: in play** in the dock (`mgs-dock`, `tests/inputs/mgs-dock.toml`: the menu, NORMAL, the dock opening, Campbell's voiced codec call, then Snake walking north and west; 7 shots, reviewed and pinned 2026-10-08). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`) |
 
 ## CD-ROM: read errors (M5)
@@ -282,6 +282,14 @@ bit 3). The desktop frontend keeps one card-1 file per game, with "(Disc N)" dro
 name so every disc of a set shares it.
 
 ## Disc swap (M4)
+
+**M7: verified in play on both multi-disc titles, at prompts the games make themselves.** FF7
+disc 2 and MGS disc 2, each booted cold, ask for disc 1 on a New Game ("Please insert DISC 1",
+"Insert DISC 1."). compat.toml's `swap = [{ at, cue }]` changes discs there through
+`Psx::swap_disc` (the swapped-in disc's files sha1-checked too), and each game goes on from disc
+1: FF7 into its opening movie (`ff7-disc2`), MGS after START into the dock opening and the first
+codec call (`mgs-disc2`). Reviewed and pinned 2026-10-08. The real end-of-disc-1 swaps are hours
+in and not scripted.
 
 `Psx::swap_disc` opens the door (the door-open error with 08h; every stat bit but shell open and
 error clears), holds it open for 60 frames, and closes it on the new disc; stat bit 4 stays set

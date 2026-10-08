@@ -8,6 +8,10 @@
 //! cards it had (as a frontend keeps a card image): the save-persistence checkpoints (M4). A card
 //! must have been written by then. Frame numbers, and the input script's, keep counting across
 //! the reboot.
+//!
+//! `swap = [{ at = N, cue = "..." }]` changes discs after frame N the way a player does
+//! (`Psx::swap_disc`: the door opens, stays open 60 frames, closes on the new disc): the
+//! multi-disc checkpoints (M7). The swapped-in disc's files are sha1-checked too.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -25,7 +29,15 @@ struct Title {
     input: Option<String>,
     reboot_at: Option<u32>,
     #[serde(default)]
+    swap: Vec<Swap>,
+    #[serde(default)]
     shot: Vec<Shot>,
+}
+
+#[derive(serde::Deserialize)]
+struct Swap {
+    at: u32,
+    cue: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -73,11 +85,13 @@ fn compat_titles() {
     let compat: Compat = toml::from_str(&std::fs::read_to_string(toml_path).unwrap()).unwrap();
     let sums = manifest(&dir);
     for t in compat.title.iter().filter(|t| only.as_deref().is_none_or(|o| o == t.name)) {
-        let folder = t.cue.split('/').next().unwrap();
-        let files: Vec<(&String, &String)> = sums.iter().filter(|(f, _)| f.starts_with(&format!("{folder}/"))).collect();
-        assert!(files.iter().any(|(f, _)| **f == t.cue), "{}: {} is not in the MANIFEST", t.name, t.cue);
-        for (file, want) in files {
-            assert_eq!(&sha1_file(&dir.join(file)), want, "{}: {file} sha1", t.name);
+        for cue in std::iter::once(&t.cue).chain(t.swap.iter().map(|s| &s.cue)) {
+            let folder = cue.split('/').next().unwrap();
+            let files: Vec<(&String, &String)> = sums.iter().filter(|(f, _)| f.starts_with(&format!("{folder}/"))).collect();
+            assert!(files.iter().any(|(f, _)| *f == cue), "{}: {cue} is not in the MANIFEST", t.name);
+            for (file, want) in files {
+                assert_eq!(&sha1_file(&dir.join(file)), want, "{}: {file} sha1", t.name);
+            }
         }
         let mut psx = fig_test::open(&dir.join(&t.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
         let b = psx.boot.as_ref().unwrap();
@@ -96,6 +110,10 @@ fn compat_titles() {
             }
             let mut bad = Vec::new();
             let mut check = |f: u32, p: &mut fig_core::Psx| {
+                for s in t.swap.iter().filter(|s| s.at == f) {
+                    let disc = fig_test::open_disc(&dir.join(&s.cue)).unwrap_or_else(|e| panic!("{}: {e:#}", t.name));
+                    p.swap_disc(disc);
+                }
                 for s in t.shot.iter().filter(|s| s.frame == f) {
                     let got = format!("{:016x}", fig_test::frame_hash(p));
                     if record {

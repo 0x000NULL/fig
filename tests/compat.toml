@@ -86,6 +86,16 @@ shot = [
 name = "ff7-disc2"
 cue = "Final Fantasy VII (USA) (Disc 2)/Final Fantasy VII (USA) (Disc 2).cue"
 boot = { path = "SCUS_941.64;1", pc = "800110c0" }
+# M7: a NEW GAME on disc 2 asks for disc 1; the swap at the game's own prompt is accepted and the
+# opening movie plays from disc 1 (tests/inputs/ff7-disc2-swap.toml).
+input = "ff7-disc2-swap.toml"
+swap = [{ at = 2400, cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue" }]
+shot = [
+    { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
+    { frame = 2390, name = "insert-disc-1", hash = "ed41332ac23edc1b" },
+    { frame = 3600, name = "disc-1-starfield", hash = "00278f0313027394" },
+    { frame = 5600, name = "disc-1-aerith", hash = "d66666d86b38846a" },
+]
 
 [[title]]
 name = "ff7-disc3"
@@ -110,8 +120,35 @@ shot = [
 name = "mgs-disc2"
 cue = "Metal Gear Solid (USA) (Disc 2) (v1.1)/Metal Gear Solid (USA) (Disc 2) (v1.1).cue"
 boot = { path = "slus_007.76;1", pc = "8009b9b0" }
+# M7: a NEW GAME on disc 2 asks for disc 1; after the swap and START the dock opening and the
+# first codec call play from disc 1 (tests/inputs/mgs-disc2-swap.toml).
+input = "mgs-disc2-swap.toml"
+swap = [{ at = 3800, cue = "Metal Gear Solid (USA) (Disc 1) (v1.1)/Metal Gear Solid (USA) (Disc 1) (v1.1).cue" }]
+shot = [
+    { frame = 3790, name = "insert-disc-1", hash = "633b1f22b3a1b86b" },
+    { frame = 3900, name = "press-start-prompt", hash = "f8874170842fb8f6" },
+    { frame = 7000, name = "disc-1-dock-opening", hash = "481e3bdae10d1c0d" },
+    { frame = 9000, name = "disc-1-codec", hash = "25437711993ffec9" },
+]
 
 [[title]]
 name = "tekken3"
 cue = "Tekken 3 (USA)/Tekken 3 (USA).cue"
 boot = { path = "TEKKEN3\\SLUS_004.02;1", pc = "80079c70" }
+
+[[title]]
+name = "mgs-dock"
+cue = "Metal Gear Solid (USA) (Disc 1) (v1.1)/Metal Gear Solid (USA) (Disc 1) (v1.1).cue"
+boot = { path = "slus_005.94;1", pc = "8009b9b0" }
+# M7: from a cold boot through the menu and the difficulty to the dock: the opening, the first
+# codec call, then Snake in play (tests/inputs/mgs-dock.toml).
+input = "mgs-dock.toml"
+shot = [
+    { frame = 2550, name = "menu-new-game", hash = "670c5ea301323f53" },
+    { frame = 2900, name = "game-level", hash = "0249c404f74d2452" },
+    { frame = 5100, name = "dock-opening", hash = "42e042e6657146e8" },
+    { frame = 9000, name = "codec", hash = "a5b82cc50367b8f5" },
+    { frame = 11450, name = "dock-play", hash = "b3d045c69b88b3fb" },
+    { frame = 11560, name = "walk-north", hash = "d7a8ae1994398b46" },
+    { frame = 11760, name = "walk-west", hash = "8810254ab6830161" },
+]
