@@ -248,10 +248,12 @@ impl Mdec {
             Command::QuantTables { colour } => {
                 self.params.push(v);
                 if last {
-                    let bytes: Vec<u8> = self.params.iter().flat_map(|w| w.to_le_bytes()).collect();
-                    self.iq_y.copy_from_slice(&bytes[..64]);
-                    if colour {
-                        self.iq_uv.copy_from_slice(&bytes[64..128]);
+                    for (i, b) in self.params.iter().flat_map(|w| w.to_le_bytes()).enumerate() {
+                        match i {
+                            0..=63 => self.iq_y[i] = b,
+                            64..=127 if colour => self.iq_uv[i - 64] = b,
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -310,11 +312,13 @@ impl Mdec {
 
     // ---- decoding --------------------------------------------------------------------------
 
-    /// Decodes every block whose data has fully arrived.
+    /// Decodes every block whose data has fully arrived. Allocation-free (M8): blocks, the IDCT's
+    /// passes and the output bytes live on the stack.
     fn decode(&mut self) {
         loop {
             let colour = self.depth.colour();
-            let qt = if colour && self.block >= 4 { self.iq_uv.clone() } else { self.iq_y.clone() };
+            let iq = if colour && self.block >= 4 { &self.iq_uv } else { &self.iq_y };
+            let qt: [u8; 64] = iq[..64].try_into().unwrap();
             let Some(mut blk) = self.rl_decode(&qt) else { return };
             self.idct(&mut blk);
             if !colour {
@@ -345,7 +349,7 @@ impl Mdec {
 
     /// psx-spx "rl_decode_block": one block from the input, or None (and nothing consumed)
     /// until its end code has arrived. The block comes back in raster order.
-    fn rl_decode(&mut self, qt: &[u8]) -> Option<Vec<i16>> {
+    fn rl_decode(&mut self, qt: &[u8]) -> Option<[i16; 64]> {
         // Find the block's extent first, so a partial block waits for more data.
         let mut i = 0;
         while self.input.get(i) == Some(&0xFE00) {
@@ -362,7 +366,7 @@ impl Mdec {
             i += 1;
             k += ((n >> 10) & 0x3F) as usize + 1;
         }
-        let mut blk = vec![0i16; 64];
+        let mut blk = [0i16; 64];
         let q_scale = ((first >> 10) & 0x3F) as i32;
         let mut val = if q_scale == 0 { signed10(first) * 2 } else { signed10(first) * qt[0] as i32 };
         let mut k = 0usize;
@@ -395,8 +399,11 @@ impl Mdec {
     /// a search against ps1-tests mdec/8bit's hardware bytes: 54 of 64 exact, the rest within 1
     /// (CLEAN-ROOM "observed rules"; COMPAT).
     fn idct(&self, blk: &mut [i16]) {
-        let mut src: Vec<i32> = blk.iter().map(|&v| v as i32).collect();
-        let mut dst = vec![0i32; 64];
+        let mut src = [0i32; 64];
+        for (s, &v) in src.iter_mut().zip(blk.iter()) {
+            *s = v as i32;
+        }
+        let mut dst = [0i32; 64];
         for (shift, round) in [(11, 0), (15, 0x4000)] {
             for x in 0..8 {
                 for y in 0..8 {
@@ -439,36 +446,45 @@ impl Mdec {
     }
 
     fn emit_colour(&mut self) {
-        let mut bytes = Vec::with_capacity(768);
+        let mut bytes = [0u8; 768];
+        let mut n = 0;
         // Each output depth rounds once from the kept fraction (ps1-tests mdec/frame against
         // the hardware dumps: truncating either depth leaves it biased low).
         let offset = if self.signed { 0 } else { 128 << 10 };
         for p in 0..256 {
             let px = self.rgb[p].map(|c| c + offset);
             if self.depth == Depth::Bit24 {
-                bytes.extend(px.map(|c| ((c + 512) >> 10).clamp(-128, 255) as u8));
+                bytes[n..n + 3].copy_from_slice(&px.map(|c| ((c + 512) >> 10).clamp(-128, 255) as u8));
+                n += 3;
             } else {
                 let five = |c: i32| ((c + (4 << 10)) >> 13).clamp(-16, 31) as u16 & 0x1F;
                 let h = five(px[0]) | five(px[1]) << 5 | five(px[2]) << 10 | (self.bit15 as u16) << 15;
-                bytes.extend_from_slice(&h.to_le_bytes());
+                bytes[n..n + 2].copy_from_slice(&h.to_le_bytes());
+                n += 2;
             }
         }
-        self.push_words(&bytes);
+        self.push_words(&bytes[..n]);
     }
 
     /// psx-spx "y_to_mono".
     fn emit_mono(&mut self, y: &[i16]) {
-        let vals: Vec<u8> = y.iter().map(|&v| self.unsign((((v as i32 & 0x1FF) << 23) >> 23).clamp(-128, 127) as i16)).collect();
-        let bytes: Vec<u8> = if self.depth == Depth::Bit8 {
-            vals
+        let mut vals = [0u8; 64];
+        for (o, &v) in vals.iter_mut().zip(y) {
+            *o = self.unsign((((v as i32 & 0x1FF) << 23) >> 23).clamp(-128, 127) as i16);
+        }
+        if self.depth == Depth::Bit8 {
+            self.push_words(&vals);
         } else {
             // Two pixels a byte, the left one in the low nibble; each the 8-bit value rounded to
             // 4 bits and saturated (ps1-tests mdec/4bit against mdec/8bit, same block: C9h
             // comes out as Dh, FCh as Fh).
             let n = |v: u8| ((v as u16 + 8) >> 4).min(15) as u8;
-            vals.chunks(2).map(|p| n(p[0]) | n(p[1]) << 4).collect()
-        };
-        self.push_words(&bytes);
+            let mut bytes = [0u8; 32];
+            for (b, p) in bytes.iter_mut().zip(vals.chunks(2)) {
+                *b = n(p[0]) | n(p[1]) << 4;
+            }
+            self.push_words(&bytes);
+        }
     }
 
     fn push_words(&mut self, bytes: &[u8]) {
