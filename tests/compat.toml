@@ -96,6 +96,15 @@ boot = { path = "SCUS_941.65;1", pc = "800110c0" }
 name = "mgs-disc1"
 cue = "Metal Gear Solid (USA) (Disc 1) (v1.1)/Metal Gear Solid (USA) (Disc 1) (v1.1).cue"
 boot = { path = "slus_005.94;1", pc = "8009b9b0" }
+# M6: boots with no input through the Konami logo and the opening briefing (MDEC, XA voice);
+# reviewed and pinned 2026-10-07.
+shot = [
+    { frame = 300, name = "konami", hash = "4b533311a3180d25" },
+    { frame = 1800, name = "kojima", hash = "77b54a321e2535be" },
+    { frame = 3600, name = "discovery", hash = "3dd6da4a2ff8746a" },
+    { frame = 4400, name = "big-boss", hash = "a291d4a556de016b" },
+    { frame = 4800, name = "nuclear-weapon", hash = "dcc2253ccdb886d3" },
+]
 
 [[title]]
 name = "mgs-disc2"
