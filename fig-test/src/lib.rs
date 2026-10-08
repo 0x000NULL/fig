@@ -54,7 +54,32 @@ fn find_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
     anyhow::bail!("{}: not found (named by the cue sheet)", p.display())
 }
 
-/// Opens a disc image: `.cue` (with its `.bin` files), `.chd`, `.iso`, or a lone `.bin` (read as one
+/// The discs of an `.m3u` playlist (a multi-disc game, the Android app's rule): one path a line,
+/// relative to the playlist (backslashes allowed), `#` lines and blank lines skipped, a leading
+/// BOM ignored. Every disc must exist; an empty playlist is an error.
+pub fn playlist(m3u: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let text = std::fs::read_to_string(m3u).map_err(|e| anyhow::anyhow!("{}: {e}", m3u.display()))?;
+    let dir = m3u.parent().unwrap_or(Path::new("."));
+    let mut discs = Vec::new();
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches('\u{FEFF}').trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let p = dir.join(line.replace('\\', "/"));
+        if !p.is_file() {
+            anyhow::bail!("{}: disc {} ({line}) is missing", m3u.display(), discs.len() + 1);
+        }
+        discs.push(p);
+    }
+    if discs.is_empty() {
+        anyhow::bail!("{}: the playlist names no discs", m3u.display());
+    }
+    Ok(discs)
+}
+
+/// Opens a disc image: `.cue` (with its `.bin` files), `.chd`, `.iso`, an `.m3u` playlist (its
+/// first disc), or a lone `.bin` (read as one
 /// Mode2/2352 data track).
 pub fn open_disc(path: &Path) -> anyhow::Result<Disc> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
@@ -85,7 +110,14 @@ pub fn open_disc(path: &Path) -> anyhow::Result<Disc> {
             Ok(Disc::new(sheet.tracks, Box::new(FileSource(vec![std::fs::File::open(path)?]))))
         }
         "chd" => chd::open_chd(path),
-        _ => anyhow::bail!("{}: not a disc image (.cue, .chd, .iso, .bin)", path.display()),
+        "m3u" => {
+            let first = playlist(path)?.remove(0);
+            if first.extension().is_some_and(|e| e.eq_ignore_ascii_case("m3u")) {
+                anyhow::bail!("{}: a playlist of playlists", path.display());
+            }
+            open_disc(&first)
+        }
+        _ => anyhow::bail!("{}: not a disc image (.cue, .chd, .iso, .bin, .m3u)", path.display()),
     }
 }
 

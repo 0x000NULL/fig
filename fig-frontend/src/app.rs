@@ -1611,6 +1611,25 @@ mod tests {
     }
 
     #[test]
+    fn f3_cycles_a_playlists_discs() {
+        let dir = crate::glue::tests::temp_dir("m3u-app");
+        crate::glue::tests::hello_disc(&dir, "Set (Disc 1)");
+        crate::glue::tests::hello_disc(&dir, "Set (Disc 2)");
+        let m3u = dir.join("Set.m3u");
+        std::fs::write(&m3u, "Set (Disc 1).cue
+Set (Disc 2).cue
+").unwrap();
+        let mut app = App::with_settings(&cli(&[&m3u.to_string_lossy(), "--no-audio", "--no-resume"]), Settings::default(), None).unwrap();
+        let toast = |app: &App| app.session.as_ref().unwrap().toast.as_ref().map(|t| t.0.clone());
+        assert_eq!(app.session.as_ref().unwrap().disc_position(), (1, 2), "disc 1 of the playlist in the drive");
+        app.handle_outcome(Outcome::SwapDisc, Instant::now());
+        assert_eq!(toast(&app).as_deref(), Some("Disc 2 of 2 in the drive"));
+        app.handle_outcome(Outcome::SwapDisc, Instant::now());
+        assert_eq!(toast(&app).as_deref(), Some("Disc 1 of 2 in the drive"), "and round again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_app_routes_the_pause_panel() {
         let (dir, rom) = rom_in("route");
         let rom_s = rom.to_string_lossy().into_owned();

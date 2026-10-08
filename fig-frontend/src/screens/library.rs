@@ -286,6 +286,9 @@ pub struct LibraryScreen {
     tv: Drawing,
     case_cache: Option<(u32, u32, Pixmap)>,
     strips: HashMap<PathBuf, (u64, Vec<u8>)>,
+    /// The discs the library's playlists name (`glue::discs_in_playlists`), hidden from the grid,
+    /// as of the library revision it was worked out for.
+    in_playlists: std::cell::RefCell<(u64, HashSet<PathBuf>)>,
 }
 
 impl Default for LibraryScreen {
@@ -335,6 +338,7 @@ impl LibraryScreen {
             tv: drawings::parse(crate::brand::TV_LIBRARY),
             case_cache: None,
             strips: HashMap::new(),
+            in_playlists: std::cell::RefCell::new((u64::MAX, HashSet::new())),
         }
     }
 
@@ -404,10 +408,21 @@ impl LibraryScreen {
             .and_then(|p| entries.iter().position(|e| e.path == p))
             .filter(|&i| on_tab.contains(entries[i].path.as_path()));
         let q = self.find.to_lowercase();
+        // a multi-disc game with a playlist is one entry: its discs stay out of the grid
+        let mut cache = self.in_playlists.borrow_mut();
+        if cache.0 != lib.revision() {
+            *cache = (lib.revision(), crate::glue::discs_in_playlists(entries));
+        }
+        let hidden = &cache.1;
         let discs = entries
             .iter()
             .enumerate()
-            .filter(|(i, e)| Some(*i) != console && on_tab.contains(e.path.as_path()) && matches_find(e, &q))
+            .filter(|(i, e)| {
+                Some(*i) != console
+                    && on_tab.contains(e.path.as_path())
+                    && matches_find(e, &q)
+                    && (hidden.is_empty() || !hidden.contains(&crate::glue::same_file_key(&e.path)))
+            })
             .map(|(i, _)| i)
             .collect();
         Grid { console, discs }

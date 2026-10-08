@@ -11,6 +11,8 @@
   movies no longer churn the heap.
 - CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the
   library.
+- `.m3u` playlists: a multi-disc game listed in one is a single library entry, and F3 puts its
+  next disc in the drive.
 - The desktop player plugs in a DualShock by default (Settings › Controller; Digital is the
   other choice). F8 is its Analog button; in analog mode the gamepad's sticks are the
   DualShock's. Games that vibrate shake your gamepad when it has motors, each motor at its own

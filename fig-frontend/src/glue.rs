@@ -122,10 +122,12 @@ impl Console {
         c
     }
 
-    /// Opens a disc image (.cue, .iso, .bin) or a PS-X EXE and direct-boots it.
+    /// Opens a disc image (.cue, .chd, .iso, .bin), a playlist (.m3u: its first disc goes in the
+    /// drive) or a PS-X EXE and direct-boots it.
     pub fn open(image: &Path) -> Result<Console> {
         let psx = fig_test::open(image)?;
-        Ok(Console::new(psx, image))
+        let disc = if is_playlist(image) { fig_test::playlist(image)?.remove(0) } else { image.to_path_buf() };
+        Ok(Console::new(psx, &disc))
     }
 
     pub fn run_frame(&mut self) {
@@ -421,7 +423,40 @@ pub fn system_tag() -> &'static str {
 /// discs open with, before most attract modes).
 pub const CAPTURE_FRAMES: u32 = 1200;
 
-/// The library's view of the PS1: `.cue`, `.chd`, `.iso` and PS-X EXE files (a lone `.bin` is left out:
+/// `path` is an `.m3u` playlist (one library entry for a multi-disc game).
+pub fn is_playlist(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("m3u"))
+}
+
+/// A path for comparing library entries with playlist lines: `.` and `..` resolved by name, and
+/// lowercase on Windows (whose file names ignore case).
+pub fn same_file_key(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    if cfg!(windows) { PathBuf::from(out.to_string_lossy().to_lowercase()) } else { out }
+}
+
+/// The discs every playlist among `entries` names: the library shows the playlist, not them.
+pub fn discs_in_playlists(entries: &[crate::library::LibraryEntry]) -> std::collections::HashSet<PathBuf> {
+    entries
+        .iter()
+        .filter(|e| is_playlist(&e.path))
+        .filter_map(|e| fig_test::playlist(&e.path).ok())
+        .flatten()
+        .map(|p| same_file_key(&p))
+        .collect()
+}
+
+/// The library's view of the PS1: `.cue`, `.chd`, `.iso`, `.m3u` playlists (a multi-disc game as
+/// one entry, its discs hidden from the grid) and PS-X EXE files (a lone `.bin` is left out:
 /// beside its cue sheet it would be listed twice), the boot file's serial, slot pictures, and
 /// title captures run headless.
 pub struct PsxPlatform;
@@ -433,7 +468,7 @@ pub fn art_from_frame(fb: &[u16]) -> Art {
 
 impl Platform for PsxPlatform {
     fn extensions(&self) -> &'static [&'static str] {
-        &["cue", "chd", "iso", "exe", "psx", "psexe"]
+        &["cue", "chd", "iso", "m3u", "exe", "psx", "psexe"]
     }
 
     fn probe(&self, path: &Path) -> RomInfo {
@@ -475,8 +510,12 @@ impl Platform for PsxPlatform {
     }
 }
 
-/// The bytes a disc image holds: a cue sheet's files together, else the file's own size.
+/// The bytes a disc image holds: a cue sheet's files together, a playlist's discs together,
+/// else the file's own size.
 fn image_len(path: &Path) -> u64 {
+    if is_playlist(path) {
+        return fig_test::playlist(path).map(|d| d.iter().map(|p| image_len(p)).sum()).unwrap_or(0);
+    }
     let own = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cue")) {
         return own;
@@ -493,9 +532,13 @@ fn image_len(path: &Path) -> u64 {
     if files > 0 { files } else { own }
 }
 
-/// Other discs of the same game in the library: the entries whose file stem gives the same
-/// [`game_key`], in name order (`(Disc 1)` before `(Disc 2)`), `rom` among them.
+/// The discs of `rom`'s game: a playlist's own list, in its order; else the library entries
+/// whose file stem gives the same [`game_key`], in name order (`(Disc 1)` before `(Disc 2)`),
+/// `rom` among them.
 pub fn discs_of(rom: &Path, entries: &[crate::library::LibraryEntry]) -> Vec<PathBuf> {
+    if is_playlist(rom) {
+        return fig_test::playlist(rom).unwrap_or_else(|_| vec![rom.to_path_buf()]);
+    }
     let key = game_key(rom);
     let mut v: Vec<PathBuf> =
         entries.iter().filter(|e| e.unreadable.is_none() && game_key(&e.path) == key).map(|e| e.path.clone()).collect();
@@ -608,6 +651,38 @@ pub mod tests {
         assert_eq!((info.code.as_str(), tag.as_str()), ("SLUS-12345", "psx"), "the boot file's serial, as from the cue");
         assert_eq!(info.rom_len, chd.len() as u64, "the CHD's own size");
         assert_eq!(Console::open(&path).unwrap().code(), "SLUS-12345");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_playlist_is_one_game_with_its_discs() {
+        let dir = temp_dir("m3u");
+        let d1 = hello_disc(&dir, "Hello (World) (Disc 1)");
+        let d2 = hello_disc(&dir, "Hello (World) (Disc 2)");
+        let m3u = dir.join("Hello (World).m3u");
+        // Android's rules: BOM, comments, blank lines, backslashes, relative paths
+        fs::write(&m3u, "\u{FEFF}# the set\r\n\r\n.\\Hello (World) (Disc 1).cue\r\nHello (World) (Disc 2).cue\r\n").unwrap();
+        assert_eq!(fig_test::playlist(&m3u).unwrap().iter().map(|p| same_file_key(p)).collect::<Vec<_>>(), vec![same_file_key(&d1), same_file_key(&d2)]);
+        let (info, tag) = PsxPlatform.probe_system(&m3u);
+        assert_eq!((info.code.as_str(), tag.as_str()), ("SLUS-12345", "psx"), "disc 1's serial");
+        let two = fs::metadata(dir.join("Hello (World) (Disc 1).bin")).unwrap().len() * 2;
+        assert_eq!(info.rom_len, two, "both discs' files");
+        // the session's discs are the playlist's; disc 1 is in the drive
+        let c = Console::open(&m3u).unwrap();
+        assert_eq!(same_file_key(&c.image), same_file_key(&d1));
+        assert_eq!(discs_of(&m3u, &[]).len(), 2);
+        // the card is the playlist's game: the same as its discs' when they are named alike
+        let cards = Path::new("D:/cards");
+        assert_eq!(card_path(cards, &m3u), card_path(cards, &d2));
+        // the library lists the playlist and hides the discs it names
+        let lib = scan_collect(&[dir.clone()], &[], &PsxPlatform);
+        let hidden = discs_in_playlists(&lib);
+        let shown: Vec<_> = lib.iter().filter(|e| !hidden.contains(&same_file_key(&e.path))).map(|e| e.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(shown, vec!["Hello (World).m3u".to_string()]);
+        // a missing disc makes the playlist unreadable, and hides nothing
+        fs::write(&m3u, "Hello (World) (Disc 1).cue\nHello (World) (Disc 3).cue\n").unwrap();
+        assert!(fig_test::playlist(&m3u).is_err());
+        assert!(PsxPlatform.probe_system(&m3u).0.unreadable.is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 
