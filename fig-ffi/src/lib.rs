@@ -15,8 +15,8 @@
 //! Buttons, pad kinds, the analog mode, axes and card insertion are host inputs: the core keeps
 //! the last values the app set and re-applies them after a reset and a state load.
 //!
-//! Sound: there is no SPU yet (M6); `fb_fig_audio_read` yields silence of the exact length,
-//! 48000 stereo frames per emulated second.
+//! Sound: the SPU's 44.1 kHz output, resampled to 48 kHz (Catmull-Rom, three input samples of
+//! latency) and paced exactly: 48000 stereo frames per emulated second.
 //!
 //! # Safety
 //!
@@ -318,8 +318,13 @@ pub struct FbCore {
     scratch: Vec<u8>,
     frame: (u32, u32),
     audio: VecDeque<[i16; 2]>,
-    /// Audio frames made since power-on (silence until the SPU).
+    /// 48 kHz frames made since power-on.
     made: u64,
+    /// The SPU's 44.1 kHz frames still needed by the resampler; `in_base` is the index of the
+    /// first (SPU samples since power-on).
+    input: VecDeque<[i16; 2]>,
+    in_base: u64,
+    chunk: Vec<[i16; 2]>,
     /// A card was written by the game since the last read of it by the app.
     card_dirty: [Cell<bool>; 2],
     // Host inputs, re-applied after reset and state load.
@@ -343,6 +348,9 @@ impl FbCore {
             frame: (0, 0),
             audio: VecDeque::with_capacity(AUDIO_CAP),
             made: 0,
+            input: VecDeque::with_capacity(4096),
+            in_base: 0,
+            chunk: Vec::with_capacity(2048),
             card_dirty: [Cell::new(false), Cell::new(false)],
             masks: [0; 2],
             kinds: [FbPadKind::PadDualshock, FbPadKind::PadNone],
@@ -404,6 +412,8 @@ impl FbCore {
         self.psx = psx;
         self.audio.clear();
         self.made = 0;
+        self.input.clear();
+        self.in_base = 0;
         self.apply_host_inputs();
         self.convert_frame();
     }
@@ -428,6 +438,8 @@ impl FbCore {
         // Audio queued before the load belongs to the old timeline.
         self.audio.clear();
         self.made = self.psx.cycles() * SAMPLE_RATE as u64 / CPU_HZ;
+        self.input.clear();
+        self.in_base = self.psx.sys.spu.samples;
         self.apply_host_inputs();
         self.convert_frame();
         FbStatus::Ok
@@ -450,14 +462,44 @@ impl FbCore {
                 cell.set(true);
             }
         }
+        self.psx.drain_audio(&mut self.chunk);
+        self.input.extend(self.chunk.drain(..));
         let target = self.psx.cycles() * SAMPLE_RATE as u64 / CPU_HZ;
         while self.made < target {
-            self.audio.push_back([0, 0]);
+            let f = self.resample(self.made);
+            self.audio.push_back(f);
             self.made += 1;
+        }
+        // Keep the four inputs the next output can use.
+        let keep_from = (self.made * 147 / 160).saturating_sub(4);
+        while self.in_base < keep_from && !self.input.is_empty() {
+            self.input.pop_front();
+            self.in_base += 1;
         }
         let excess = self.audio.len().saturating_sub(AUDIO_CAP);
         self.audio.drain(..excess);
         self.convert_frame();
+    }
+
+    /// 48 kHz frame `k`: at input time k * 147/160, three samples late so its four neighbours
+    /// have all been made (output k is due at cycle k * CPU_HZ/48000, when input k * 147/160 is).
+    fn resample(&self, k: u64) -> [i16; 2] {
+        const T: i64 = 160;
+        let pos = k * 147;
+        let p = (pos / 160) as i64;
+        let t = (pos % 160) as i64;
+        let at = |i: i64| -> [i16; 2] {
+            let j = i - self.in_base as i64;
+            if j < 0 { [0, 0] } else { self.input.get(j as usize).copied().unwrap_or([0, 0]) }
+        };
+        let (x0, x1, x2, x3) = (at(p - 4), at(p - 3), at(p - 2), at(p - 1));
+        let mut out = [0i16; 2];
+        for c in 0..2 {
+            let (a, b, d, e) = (x0[c] as i64, x1[c] as i64, x2[c] as i64, x3[c] as i64);
+            let poly = (d - a) * T * T + t * ((2 * a - 5 * b + 4 * d - e) * T + t * (3 * (b - d) + e - a));
+            out[c] = (b + t * poly / (2 * T * T * T)).clamp(-0x8000, 0x7FFF) as i16;
+        }
+        out
     }
 
     fn info(&self) -> FbInfo {

@@ -5,9 +5,10 @@
 //!
 //! Timings are psx-spx's measured averages where it gives them (first response, GetID, Pause,
 //! Stop, the sector rate); seek and spin-up times are unknown there and use a simple model
-//! (M7 revisits them). CD-DA and XA-ADPCM audio reach the SPU at M6: until then Play advances
-//! the position and reports, and XA audio sectors are consumed without delivery.
+//! (M7 revisits them). CD-DA sectors under Play and XA-ADPCM sectors under Read go to the sound
+//! output ([`CdAudio`], ATV0-ATV3 and ADPCTL), which the SPU takes its CD input from.
 
+use crate::cdaudio::CdAudio;
 use crate::disc::{self, Disc, TrackKind};
 use crate::irq::{self, Irq};
 
@@ -90,7 +91,8 @@ pub struct Cdrom {
     mode: u8,
     filter_file: u8,
     filter_channel: u8,
-    muted: bool,
+    /// The sound output: CD-DA and decoded XA-ADPCM frames for the SPU, the volumes, the mutes.
+    pub audio: CdAudio,
     setloc: u32,
     setloc_pending: bool,
     /// The head's position: the next sector to read.
@@ -152,7 +154,7 @@ impl Cdrom {
             mode: 0,
             filter_file: 0,
             filter_channel: 0,
-            muted: false,
+            audio: CdAudio::new(),
             setloc: 0,
             setloc_pending: false,
             pos: disc::LEAD_IN,
@@ -176,7 +178,7 @@ impl Cdrom {
         self.int_flags = 0;
         self.mode = 0x20;
         self.motor = true;
-        self.muted = false;
+        self.audio.muted = false;
         self.activity = Activity::Idle;
         self.sector_at = u64::MAX;
     }
@@ -383,6 +385,7 @@ impl Cdrom {
             if xa {
                 let matches = raw[16] == self.filter_file && raw[17] == self.filter_channel;
                 if self.mode & 0x40 != 0 && (self.mode & 8 == 0 || matches) {
+                    self.audio.xa(&raw);
                     return;
                 }
                 if self.mode & 8 != 0 {
@@ -407,7 +410,7 @@ impl Cdrom {
     }
 
     fn play_sector(&mut self, irq: &mut Irq) {
-        let Some(d) = self.disc.as_ref() else { return };
+        let Some(d) = self.disc.as_mut() else { return };
         let lead_out = d.lead_out();
         let track = d.track_at(self.pos).map(|t| (t.number, t.start, t.end));
         if self.pos >= lead_out {
@@ -428,6 +431,10 @@ impl Cdrom {
             self.post(END, &[s], irq);
             return;
         }
+        // psx-spx "Play": data sectors play as silence.
+        let mut raw = [0u8; disc::SECTOR];
+        let audio = matches!(d.read_raw(self.pos, &mut raw), Ok(TrackKind::Audio));
+        self.audio.cdda(audio.then_some(&raw[..]));
         self.pos += 1;
         self.played += 1;
         if self.mode & 4 != 0 && self.played.is_multiple_of(10) && self.int_flags & 7 == 0 {
@@ -566,11 +573,11 @@ impl Cdrom {
                 self.queue(now + ACK_INIT, COMPLETE, &[s]);
             }
             0x0B => {
-                self.muted = true;
+                self.audio.muted = true;
                 self.post(ACKNOWLEDGE, &[s], irq);
             }
             0x0C => {
-                self.muted = false;
+                self.audio.muted = false;
                 self.post(ACKNOWLEDGE, &[s], irq);
             }
             0x0D => {
@@ -818,7 +825,12 @@ impl Cdrom {
                     self.data_pos = 0;
                 }
             }
-            _ => {} // WRDATA, CI, ATV0-3, ADPCTL: the sound map and volumes (M6)
+            (2, 2) => self.audio.set_atv(0, v),
+            (3, 2) => self.audio.set_atv(1, v),
+            (1, 3) => self.audio.set_atv(2, v),
+            (2, 3) => self.audio.set_atv(3, v),
+            (3, 3) => self.audio.adpctl(v),
+            _ => {} // WRDATA (the sound map, psx-spx: unused by games), CI
         }
     }
 

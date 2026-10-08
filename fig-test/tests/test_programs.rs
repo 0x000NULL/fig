@@ -73,6 +73,20 @@ fn dma_otc_test() {
     check_stale_log("dma/otc-test/otc-test.exe", 120, &extra);
 }
 
+/// spu/memory-transfer's psx.log predates build-158's binary, which runs two more tests (COMPAT;
+/// stale-log rule, proposed 2026-10-07).
+#[test]
+fn spu_memory_transfer() {
+    let extra = ["pass - testDMAWriteToRamSyncMode0", "pass - testDMAReadToRamSyncMode0"];
+    assert_eq!(extra.len(), 2);
+    check_stale_log("spu/memory-transfer/memory-transfer.exe", 300, &extra);
+}
+
+#[test]
+fn dma_dpcr() {
+    check("dma/dpcr/dpcr.exe", 300);
+}
+
 #[test]
 fn cpu_cop() {
     check("cpu/cop/cop.exe", 120);

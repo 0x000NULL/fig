@@ -15,6 +15,7 @@ use crate::irq::{self, Irq};
 use crate::kernel::Kernel;
 use crate::mdec::Mdec;
 use crate::sio::{self, Sio0};
+use crate::spu::Spu;
 use crate::timers::Timers;
 
 /// Video lines per NTSC frame, and CPU cycles per line in units of 1/2 cycle (2152.5).
@@ -37,8 +38,9 @@ pub struct System {
     pub mdec: Mdec,
     /// The serial port (nothing attached).
     pub sio1: sio::Sio1,
-    /// SPU registers as plain storage until M6 (1F801C00h-1F801FFFh, halfwords).
-    pub spu_regs: Vec<u16>,
+    pub spu: Spu,
+    /// When a SyncMode 1 DMA4 transfer moves its next block (u64::MAX: none running).
+    spu_dma_at: u64,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
     pub memctrl: [u32; 9],
     pub ram_size: u32,
@@ -75,7 +77,8 @@ impl System {
             sio0: Sio0::new(),
             mdec: Mdec::new(),
             sio1: sio::Sio1::default(),
-            spu_regs: vec![0; 0x200],
+            spu: Spu::new(),
+            spu_dma_at: u64::MAX,
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
             now: 0,
@@ -118,7 +121,11 @@ impl System {
         if !self.in_hblank {
             e = e.min(self.hblank_start());
         }
-        e.min(self.timers.next_event()).min(self.cdrom.next_event()).min(self.sio0.next_event())
+        e.min(self.timers.next_event())
+            .min(self.cdrom.next_event())
+            .min(self.sio0.next_event())
+            .min(self.spu.next_event())
+            .min(self.spu_dma_at)
     }
 
     fn run_events(&mut self) {
@@ -145,6 +152,12 @@ impl System {
         }
         if self.now >= self.sio0.next_event() {
             self.sio0.run(self.now, &mut self.irq);
+        }
+        if self.now >= self.spu.next_event() {
+            self.sync_spu();
+        }
+        if self.now >= self.spu_dma_at {
+            self.spu_dma_block();
         }
         self.next_event = self.compute_next_event();
     }
@@ -191,6 +204,11 @@ impl System {
         }
     }
 
+    /// Catches the SPU up to the CPU (before its registers are touched, and on its schedule).
+    pub fn sync_spu(&mut self) {
+        self.spu.run(self.now, &mut self.cdrom.audio, &mut self.irq);
+    }
+
     /// Recomputes the next event after a register write that may move it.
     fn reschedule(&mut self) {
         self.next_event = self.compute_next_event();
@@ -228,8 +246,9 @@ impl System {
             }
             0x824..=0x827 => self.mdec.status(),
             0xC00..=0xFFF => {
-                let i = ((off - 0xC00) / 2) as usize & !1;
-                self.spu_regs[i] as u32 | (self.spu_regs[i + 1] as u32) << 16
+                self.sync_spu();
+                let o = off - 0xC00;
+                self.spu.read16(o) as u32 | (self.spu.read16(o + 2) as u32) << 16
             }
             _ => 0,
         }
@@ -302,15 +321,20 @@ impl System {
                 // GP1(04h) can raise the GPU's DREQ under a waiting SyncMode 0 transfer.
                 self.try_dma(dma::GPU);
             }
-            o @ 0xC00..=0xFFC => {
-                let i = ((o - 0xC00) / 2) as usize;
+            0xC00..=0xFFC => {
+                // psx-spx "SPU Bus-Width": a word is two halfwords; a byte at an even address
+                // writes as a halfword, at an odd one it is ignored.
+                self.sync_spu();
+                let o = off - 0xC00;
                 match size {
                     Size::Word => {
-                        self.spu_regs[i] = v as u16;
-                        self.spu_regs[i + 1] = (v >> 16) as u16;
+                        self.spu.write16(o, v as u16, &mut self.irq);
+                        self.spu.write16(o + 2, (v >> 16) as u16, &mut self.irq);
                     }
-                    _ => self.spu_regs[i + ((phys >> 1) & 1) as usize] = v as u16,
+                    Size::Byte if phys & 1 != 0 => {}
+                    _ => self.spu.write16(o, v as u16, &mut self.irq),
                 }
+                self.try_dma(dma::SPU);
             }
             _ => {}
         }
@@ -325,10 +349,23 @@ impl System {
             return;
         }
         // SyncMode 0 starts on bit 28 (forced) or else on the device's DREQ (psx-spx "DMA
-        // Channels"). OTC and the CD-ROM never assert DREQ; the GPU's is GPUSTAT bit 25. MDEC,
-        // SPU and PIO requests come with those devices (M5, M6).
+        // Channels"). OTC and the CD-ROM never assert DREQ; the GPU's is GPUSTAT bit 25, the
+        // MDEC's its data requests, the SPU's a DMA transfer mode in ATTR. PIO has none.
         if c.sync_mode() == 0 && c.chcr & (1 << 28) == 0 && !self.dreq(n) {
             return;
+        }
+        if n == dma::SPU {
+            self.sync_spu();
+            if c.sync_mode() == 1 {
+                // The SPU takes a word per 64 cycles (psx-spx "SPU Internal State Machine": one
+                // spare RAM slot per voice, 24 halfwords per sample), and the CPU runs between
+                // the blocks (spu/memory-transfer).
+                if self.spu_dma_at == u64::MAX {
+                    self.spu_dma_at = self.now + Self::spu_block_cycles(c.bcr);
+                    self.reschedule();
+                }
+                return;
+            }
         }
         let words = match c.sync_mode() {
             0 => self.dma_block(n),
@@ -356,6 +393,54 @@ impl System {
         }
         if self.dma.complete(n) {
             self.irq.raise(irq::DMA);
+        }
+    }
+
+    fn spu_block_cycles(bcr: u32) -> u64 {
+        let bs = match bcr & 0xFFFF {
+            0 => 0x1_0000,
+            w => w,
+        };
+        bs as u64 * 64
+    }
+
+    /// One block of a SyncMode 1 DMA4 transfer, when its time comes.
+    fn spu_dma_block(&mut self) {
+        self.spu_dma_at = u64::MAX;
+        let n = dma::SPU;
+        let c = self.dma.ch[n];
+        if !c.busy() || !self.dma.enabled(n) || c.sync_mode() != 1 {
+            return;
+        }
+        self.sync_spu();
+        let bs = match c.bcr & 0xFFFF {
+            0 => 0x1_0000,
+            w => w,
+        };
+        let blocks = match c.bcr >> 16 {
+            0 => 0x1_0000,
+            b => b,
+        };
+        let mut addr = c.madr;
+        for _ in 0..bs {
+            if c.to_device() {
+                let w = self.ram_word(addr);
+                self.spu.dma_write(w, &mut self.irq);
+            } else {
+                let w = self.spu.dma_read(&mut self.irq);
+                self.set_ram_word(addr, w);
+            }
+            addr = addr.wrapping_add(c.step()) & 0xFF_FFFF;
+        }
+        let left = blocks - 1;
+        self.dma.ch[n].madr = addr;
+        self.dma.ch[n].bcr = (left & 0xFFFF) << 16 | (c.bcr & 0xFFFF);
+        if left == 0 {
+            if self.dma.complete(n) {
+                self.irq.raise(irq::DMA);
+            }
+        } else {
+            self.spu_dma_at = self.now + Self::spu_block_cycles(c.bcr);
         }
     }
 
@@ -405,6 +490,7 @@ impl System {
             dma::GPU => self.gpu.status() & (1 << 25) != 0,
             dma::MDEC_IN => self.mdec.dreq0(),
             dma::MDEC_OUT => self.mdec.dreq1(),
+            dma::SPU => self.spu.dreq(),
             _ => false,
         }
     }
@@ -447,15 +533,17 @@ impl System {
                 self.set_ram_word(addr, v);
             } else if c.to_device() {
                 let w = self.ram_word(addr);
-                // MDEC in, SPU and PIO take their words from M4-M6.
-                if n == dma::GPU {
-                    self.gpu.gp0(w);
+                match n {
+                    dma::GPU => self.gpu.gp0(w),
+                    dma::SPU => self.spu.dma_write(w, &mut self.irq),
+                    _ => {} // MDEC in (SyncMode 1, above), PIO (nothing fitted)
                 }
             } else {
                 let w = match n {
                     dma::GPU => self.gpu.read(),
                     dma::CDROM => self.cdrom.dma_word(),
-                    _ => 0, // MDEC out, SPU: M5-M6
+                    dma::SPU => self.spu.dma_read(&mut self.irq),
+                    _ => 0, // MDEC out (SyncMode 1, above), PIO
                 };
                 self.set_ram_word(addr, w);
             }

@@ -62,6 +62,35 @@ struct Args {
     /// Compare VRAM at the end with a hardware dump (ps1-tests vram.png); differences exit 1.
     #[arg(long)]
     vram_ref: Option<PathBuf>,
+    /// Write the sound as a 44.1 kHz stereo WAV (from --wav-from on).
+    #[arg(long)]
+    wav: Option<PathBuf>,
+    /// The frame the WAV starts at (frames before it are dropped).
+    #[arg(long, default_value_t = 0)]
+    wav_from: u32,
+}
+
+/// A 16-bit stereo PCM WAV.
+fn write_wav(path: &std::path::Path, frames: &[[i16; 2]]) -> std::io::Result<()> {
+    let data = (frames.len() * 4) as u32;
+    let mut b = Vec::with_capacity(44 + data as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&44_100u32.to_le_bytes());
+    b.extend_from_slice(&(44_100u32 * 4).to_le_bytes());
+    b.extend_from_slice(&4u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data.to_le_bytes());
+    for f in frames {
+        b.extend_from_slice(&f[0].to_le_bytes());
+        b.extend_from_slice(&f[1].to_le_bytes());
+    }
+    std::fs::write(path, b)
 }
 
 fn run(args: &Args) -> anyhow::Result<bool> {
@@ -90,7 +119,16 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     };
     let start = std::time::Instant::now();
     let mut shot_err = None;
+    let mut sound: Vec<[i16; 2]> = Vec::new();
+    let mut chunk = Vec::new();
     fig_test::run_with_input_from(&mut psx, &script, first, args.frames, |f, p| {
+        if args.wav.is_some() {
+            p.drain_audio(&mut chunk);
+            if f > args.wav_from {
+                sound.extend_from_slice(&chunk);
+            }
+            chunk.clear();
+        }
         if args.shots.contains(&f) {
             if let Some(base) = &args.png {
                 let stem = base.file_stem().unwrap_or_default().to_string_lossy();
@@ -119,6 +157,11 @@ fn run(args: &Args) -> anyhow::Result<bool> {
     }
     if let Some(p) = &args.png {
         fig_test::write_png(&psx, p)?;
+    }
+    if let Some(p) = &args.wav {
+        write_wav(p, &sound)?;
+        let peak = sound.iter().flat_map(|f| f.iter()).map(|v| v.unsigned_abs()).max().unwrap_or(0);
+        println!("wav: {} frames, peak {peak}", sound.len());
     }
     if let Some(t) = &psx.sys.cdrom.trace {
         print!("{t}");

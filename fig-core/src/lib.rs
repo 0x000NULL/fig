@@ -6,6 +6,7 @@
 pub mod bios;
 pub mod boot;
 pub mod bus;
+pub mod cdaudio;
 pub mod cdrom;
 pub mod cnf;
 pub mod cpu;
@@ -17,6 +18,7 @@ pub mod irq;
 pub mod kernel;
 pub mod mdec;
 pub mod sio;
+pub mod spu;
 pub mod system;
 pub mod timers;
 
@@ -159,6 +161,13 @@ impl Psx {
     pub fn close_lid(&mut self, disc: Option<Disc>) {
         self.swap = None;
         self.sys.cdrom.close_lid(disc);
+    }
+
+    /// The sound made since the last call, appended to `out`: 44.1 kHz stereo frames, one per
+    /// 768 CPU cycles (unread frames past two seconds are dropped).
+    pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
+        self.sys.sync_spu();
+        self.sys.spu.drain(out);
     }
 
     /// CPU cycles since power-on.

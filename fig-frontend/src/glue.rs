@@ -87,26 +87,11 @@ pub struct Console {
     frame_w: usize,
     frame_h: usize,
     rgba: Vec<u8>,
-    /// Audio frames owed (fractions of a frame, scaled by `CPU_HZ`) and the cycle count the last
-    /// drain reached.
-    audio_rem: u64,
-    audio_at: u64,
 }
 
 impl Console {
     pub fn new(psx: Psx, image: &Path) -> Console {
-        let at = psx.cycles();
-        let mut c = Console {
-            psx,
-            image: image.to_path_buf(),
-            buttons: 0,
-            frame: Vec::new(),
-            frame_w: 0,
-            frame_h: 0,
-            rgba: Vec::new(),
-            audio_rem: 0,
-            audio_at: at,
-        };
+        let mut c = Console { psx, image: image.to_path_buf(), buttons: 0, frame: Vec::new(), frame_w: 0, frame_h: 0, rgba: Vec::new() };
         c.refresh_frame();
         c
     }
@@ -132,15 +117,10 @@ impl Console {
         self.frame.extend(self.rgba.as_chunks::<4>().0.iter().map(|p| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32));
     }
 
-    /// Audio made since the last call, stereo frames at `config::AUDIO_RATE`, appended to `out`:
-    /// silence of the emulated length until the SPU (M6).
+    /// Audio made since the last call, the SPU's stereo frames at `config::AUDIO_RATE` (44.1 kHz,
+    /// one per 768 CPU cycles), appended to `out`.
     pub fn drain_audio(&mut self, out: &mut Vec<[i16; 2]>) {
-        let now = self.psx.cycles();
-        let total = now.saturating_sub(self.audio_at) * crate::config::AUDIO_RATE as u64 + self.audio_rem;
-        self.audio_at = now;
-        let n = total / fig_core::CPU_HZ as u64;
-        self.audio_rem = total % fig_core::CPU_HZ as u64;
-        out.extend(std::iter::repeat_n([0i16, 0], n as usize));
+        self.psx.drain_audio(out);
     }
 
     /// The buttons held (pad 1, `input::PSX_BUTTONS` order).
@@ -161,7 +141,6 @@ impl Console {
             *new = c;
         }
         self.psx = psx;
-        self.audio_at = self.psx.cycles();
         self.psx.set_buttons(self.buttons);
         self.refresh_frame();
         Ok(())
@@ -196,7 +175,6 @@ impl Console {
     pub fn load_state_keep_picture(&mut self, data: &[u8]) -> Result<(), String> {
         self.psx.load_state(data)?;
         self.psx.set_buttons(self.buttons);
-        self.audio_at = self.psx.cycles();
         Ok(())
     }
 
@@ -658,7 +636,7 @@ pub mod tests {
     }
 
     #[test]
-    fn silence_has_the_emulated_length() {
+    fn audio_has_the_emulated_length() {
         let mut c = console();
         let mut out = Vec::new();
         for _ in 0..60 {
@@ -667,7 +645,6 @@ pub mod tests {
         }
         let want = c.psx.cycles() as f64 * crate::config::AUDIO_RATE as f64 / fig_core::CPU_HZ as f64;
         assert!((out.len() as f64 - want).abs() <= 2.0, "{} vs {want}", out.len());
-        assert!(out.iter().all(|s| *s == [0, 0]));
     }
 
     #[test]

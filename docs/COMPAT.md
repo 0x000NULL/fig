@@ -46,13 +46,15 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests gte/test-all | PASS (M4, GTE pulled forward) | all 1150 (50 register, 1100 command tests), under the stale-log rule (below): the build's tests.c at HEAD prints `printf("Total tests: %d
 ", TEST_COUNT)` after "Failed tests", a line its psx.log lacks, so the log predates the build. Exactly one extra line, "Total tests: 1150", asserted at 1 |
 | ps1-tests gte-fuzz | PASS (M4) | START (fuzz valid commands, seed C0FFEEh, 50 samples): all 150,625 lines of its shipped `gte_valid_0xc0ffee_50.log` exact, in order. The README says the program "can be used to verify against real console" but does not state the log was recorded on hardware; if it came from an emulator it is a consistency check, not ground truth, and test-all and psx-spx win on any conflict |
-| ps1-tests dma/dpcr | M6 | stops after its SPU RAM write: it needs SPU DMA (channel 4) |
+| ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
+| ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below) **ruling pending**: its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
+| ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
 | ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing |
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
 | ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
 
-**Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all only; each ruled
-2026-10-07). The whole psx.log must appear in the TTY as an in-order subsequence;
+**Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
+2026-10-07; spu/memory-transfer proposed the same day, two named extras). The whole psx.log must appear in the TTY as an in-order subsequence;
 the only other lines allowed between its first and last line are the named extras, each once,
 with the count asserted (otc-test: the two named tests reporting pass, 2; gte/test-all: "Total
 tests: 1150", 1). Any other extra line, or a FAIL anywhere, fails.
@@ -143,9 +145,44 @@ decode improves and never lowered without a ruling, and each test prints its mea
 **The 24-bit fold.** 24-bit pixels are bytes packed into VRAM words, and the dump keeps 15 bits of
 each word, so a high byte's bit 7 (the word's bit 15) is unknown. Each word is compared as two
 bytes: the low byte's difference as is, and the high byte's 7 bits with the difference taken
-modulo 128 into -64..63, so a small step across 7Fh/80h counts as that step and not as ±127.
+modulo 128 into -64..63, so a small step across 7Fh/80h counts as that step and not as Â±127.
 
 Floors = the measured values at ed0b0ac, confirmed.
+
+## SPU and CD audio (M6)
+
+`fig-core/src/spu.rs` (the SPU) and `fig-core/src/cdaudio.rs` (the CD-ROM controller's sound
+output), from psx-spx "Sound Processing Unit" and "CDROM XA Audio ADPCM Compression". Sound comes
+out at 44.1 kHz, one stereo frame per 768 CPU cycles (`Psx::drain_audio`); fig-ffi resamples it
+to the ABI's 48 kHz. Covered: 24 voices (SPU-ADPCM, five filters, loop flags, ENDX), the
+4-point interpolation table, ADSR and sweep envelopes by psx-spx's envelope formula, pitch
+modulation, noise, the reverberator (its formula, left and right on alternate samples, the
+39-tap resamplers), CD-DA and XA-ADPCM (4/8-bit, mono/stereo, 37.8/18.9 kHz, zigzag
+resampling), ATV0-ATV3 and ADPCTL, Mute/Demute, the capture buffers, manual and DMA4 transfers,
+the SPU interrupt (voice reads, transfers, capture writes). Where psx-spx leaves the behaviour
+open, Fig chooses (not verified on hardware):
+- **Timing.** Key On, Key Off and register writes act at once (the hardware takes 1-2 samples,
+  psx-spx "Key On latency"); STATX mirrors ATTR's mode at once (psx-spx: "applied a bit
+  delayed"). The SPU runs in batches of 32 samples and before every register access, so an
+  interrupt comes within a batch (under 1 ms) of the read that caused it.
+- **The voice interrupt** fires when a voice starts a 16-byte block holding the IRQ address
+  (psx-spx: unaligned addresses fire unreliably on hardware). Reverb-area accesses do not
+  raise it (psx-spx: unknown which do).
+- **The mix.** The main volume applies to voices, CD and reverb together (psx-spx's block
+  diagram puts them in one main mixer); ATTR bit 14 (mute) silences voices and reverb, not CD
+  audio ("Don't care for CD Audio"). The vIIR = -8000h negation bug is not modelled.
+- **Zigzag.** psx-spx's tables pass DC at about 0.906 (73E5h-741Dh of 8000h), so XA comes out
+  that much quieter than CD-DA at the same volume; Fig keeps the tables as published. Its
+  formula divides each product by 8000h; Fig divides the sum once (psx-spx calls its own
+  formula "nearly correct"). 18900 Hz XA feeds each sample to the 37800 Hz resampler twice
+  (psx-spx says only that the hardware's 18900 Hz zigzag is "lower-pitch").
+- **The SPU-ADPCM shift** 13-15 acts as 9, as for XA (psx-spx: "reportedly same as for CD-XA");
+  filters 5-7 act as 4.
+
+Titles (listening pass, M6 exit): SotN's Konami logo (rocks, SPU) and its prologue (XA
+music and voices; the game sets ATV to 80h on all four, its mono mix at double level, which
+clips on loud passages as it would on hardware's "incomplete saturation") make sound; FF7's
+opening FMV and the bombing mission make sound. MGS is not yet past its boot (Titles).
 
 ## Titles
 
