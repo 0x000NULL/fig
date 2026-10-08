@@ -252,13 +252,31 @@ impl Gpu {
         let es = [edge(b, c), edge(c, a), edge(a, b)];
         let grad = Gradients::new(a, b, c, area);
         for y in y0..y1 {
-            for x in x0..x1 {
-                let inside = es.iter().all(|&(ex, ey, k, bias)| ex * x as i64 + ey * y as i64 + k + bias >= 0);
-                if !inside {
-                    continue;
+            // The row's span (M8): each edge's test `ex * x + c >= 0` is linear in x, so the
+            // pixels inside all three are one run, solved for exactly (the same pixels, in the
+            // same order, as testing every pixel of the bounding box).
+            let (mut lo, mut hi) = (x0 as i64, x1 as i64 - 1);
+            for &(ex, ey, k, bias) in &es {
+                let c = ey * y as i64 + k + bias;
+                match ex.signum() {
+                    1 => lo = lo.max(ceil_div(-c, ex)),
+                    -1 => hi = hi.min(floor_div(c, -ex)),
+                    _ if c < 0 => hi = lo - 1,
+                    _ => {}
                 }
-                let (rgb, uv) = grad.at(x, y);
-                self.pixel(m, x, y, rgb, uv);
+            }
+            if lo > hi {
+                continue;
+            }
+            // Attributes stepped along the run: `base + dx * px + dy * py`, one `dx` a pixel
+            // (exact integer sums, so the same values as evaluating each pixel).
+            let mut acc = grad.at_raw(lo as i32, y);
+            for x in lo as i32..=hi as i32 {
+                let o: [i32; 5] = std::array::from_fn(|k| (acc[k] >> FRAC) as i32);
+                self.pixel(m, x, y, [o[0], o[1], o[2]], (o[3], o[4]));
+                for (a, d) in acc.iter_mut().zip(&grad.dx) {
+                    *a += d;
+                }
             }
         }
     }
@@ -425,10 +443,22 @@ impl Gradients {
         g
     }
 
+    /// The five attributes at a pixel, in fixed point (shift right by `FRAC` for the values).
     #[inline]
-    fn at(&self, x: i32, y: i32) -> ([i32; 3], (i32, i32)) {
+    fn at_raw(&self, x: i32, y: i32) -> [i64; 5] {
         let (px, py) = ((x - self.bx) as i64, (y - self.by) as i64);
-        let o: [i32; 5] = std::array::from_fn(|k| ((self.base[k] + self.dx[k] * px + self.dy[k] * py) >> FRAC) as i32);
-        ([o[0], o[1], o[2]], (o[3], o[4]))
+        std::array::from_fn(|k| self.base[k] + self.dx[k] * px + self.dy[k] * py)
     }
+}
+
+/// floor(n / d) for d > 0.
+#[inline]
+fn floor_div(n: i64, d: i64) -> i64 {
+    n.div_euclid(d)
+}
+
+/// ceil(n / d) for d > 0.
+#[inline]
+fn ceil_div(n: i64, d: i64) -> i64 {
+    -(-n).div_euclid(d)
 }

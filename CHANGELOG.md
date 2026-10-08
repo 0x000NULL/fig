@@ -7,11 +7,12 @@
   saves are not affected.
 - Timing closer to the hardware: memory and device access costs, the CPU's write queue, DMA that
   runs alongside the CPU (blocks, command lists and chopping), and CD-ROM seek and Init times.
-- Faster: memory reads and writes take a quicker path, and movies no longer churn the heap.
+- Faster: memory reads and writes take a quicker path, polygons are drawn a row at a time, and
+  movies no longer churn the heap.
 - The desktop player plugs in a DualShock by default (Settings › Controller; Digital is the
   other choice). F8 is its Analog button; in analog mode the gamepad's sticks are the
   DualShock's. Games that vibrate shake your gamepad when it has motors, each motor at its own
-  strength (Settings › Rumble).
+  strength (Settings › Rumble). Not yet checked on a real pad.
 
 ## v0.1.1 — 2026-10-08
 
