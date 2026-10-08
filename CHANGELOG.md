@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.1 — unreleased
+## v0.1.1 — 2026-10-08
 
 - PAL games now run at full speed, on the desktop and through fig-ffi for the mobile apps.
   v0.1.0 ran them at half speed in the apps and at about 60% on the desktop.
