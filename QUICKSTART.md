@@ -2,7 +2,7 @@
 
 Fig is a PlayStation emulator, Fruit Basket No. 4. It has its own library, a pause panel,
 save-state slots, rewind, fast-forward and resume where you left off. It plays disc images: a
-`.cue` with its `.bin` tracks (one file or one per track), a lone `.iso` or `.bin`, or a PS-X EXE.
+`.cue` with its `.bin` tracks (one file or one per track), a `.chd` (as `chdman createcd` makes it), a lone `.iso` or `.bin`, or a PS-X EXE.
 No BIOS file is needed, ever: Fig boots the disc directly and runs its own kernel.
 
 ## Run it

@@ -9,6 +9,8 @@
   runs alongside the CPU (blocks, command lists and chopping), and CD-ROM seek and Init times.
 - Faster: memory reads and writes take a quicker path, polygons are drawn a row at a time, and
   movies no longer churn the heap.
+- CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the
+  library.
 - The desktop player plugs in a DualShock by default (Settings › Controller; Digital is the
   other choice). F8 is its Analog button; in analog mode the gamepad's sticks are the
   DualShock's. Games that vibrate shake your gamepad when it has motors, each motor at its own

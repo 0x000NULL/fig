@@ -1,6 +1,8 @@
 //! Fig's test harness library: opening discs and EXEs, running, hashing and dumping the picture,
 //! for the headless runner, the `fig-test` CLI and the integration tests.
 
+pub mod chd;
+
 use fig_core::Psx;
 use fig_core::disc::{Disc, FileSource, cue};
 use fig_core::gpu::{VRAM_H, VRAM_W};
@@ -52,7 +54,7 @@ fn find_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
     anyhow::bail!("{}: not found (named by the cue sheet)", p.display())
 }
 
-/// Opens a disc image: `.cue` (with its `.bin` files), `.iso`, or a lone `.bin` (read as one
+/// Opens a disc image: `.cue` (with its `.bin` files), `.chd`, `.iso`, or a lone `.bin` (read as one
 /// Mode2/2352 data track).
 pub fn open_disc(path: &Path) -> anyhow::Result<Disc> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
@@ -82,7 +84,8 @@ pub fn open_disc(path: &Path) -> anyhow::Result<Disc> {
             let sheet = cue::parse(text, |_| Ok(len)).map_err(ctx)?;
             Ok(Disc::new(sheet.tracks, Box::new(FileSource(vec![std::fs::File::open(path)?]))))
         }
-        _ => anyhow::bail!("{}: not a disc image (.cue, .iso, .bin)", path.display()),
+        "chd" => chd::open_chd(path),
+        _ => anyhow::bail!("{}: not a disc image (.cue, .chd, .iso, .bin)", path.display()),
     }
 }
 
