@@ -18,7 +18,10 @@ const ACK_LOW: u64 = 100;
 
 pub const CARD_SIZE: usize = 128 * 1024;
 
-/// A standard controller.
+/// A standard controller: the digital pad (SCPH-1080), or the DualShock (SCPH-1200) with its
+/// analog mode, config mode and two motors (psx-spx "Configuration Commands", "Vibration/Rumble
+/// Control"). Not modelled: the config watchdog (a pad left a second without reads resets) and
+/// the 5Ah byte turning 00h after a user mode switch.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pad {
@@ -30,28 +33,181 @@ pub struct Pad {
     pub analog: bool,
     /// Right X, right Y, left X, left Y (80h = centre).
     pub axes: [u8; 4],
+    /// A DualShock: answers the config commands and drives motors. A digital pad does not.
+    pub dualshock: bool,
+    /// The game locked the mode (44h with key 3): the Analog button does nothing.
+    pub locked: bool,
+    /// The motors as the game last set them: small (0 or FFh), large (0-FFh).
+    pub motors: [u8; 2],
+    config: bool,
+    /// 4Dh's map of the read command's data bytes 0-5 to the motors (FFh: nothing).
+    map: [u8; 6],
+    /// Config mode was entered once: the old one-motor method is off for good.
+    configured: bool,
+    // The transaction in progress.
+    cmd: u8,
+    in_config: bool,
+    arg: u8,
 }
 
 impl Default for Pad {
     fn default() -> Pad {
-        Pad { connected: true, buttons: 0, analog: false, axes: [0x80; 4] }
+        Pad {
+            connected: true,
+            buttons: 0,
+            analog: false,
+            axes: [0x80; 4],
+            dualshock: false,
+            locked: false,
+            motors: [0; 2],
+            config: false,
+            map: [0xFF; 6],
+            configured: false,
+            cmd: 0,
+            in_config: false,
+            arg: 0,
+        }
     }
 }
 
 impl Pad {
-    /// The reply to byte `n` (after the address byte) of a read: ID, 5Ah, switches, axes.
-    /// Returns the byte and whether more follow.
-    fn reply(&self, n: usize, cmd: u8) -> (u8, bool) {
-        let sw = if self.analog { !self.buttons } else { !self.buttons | 0x0006 };
-        let mut bytes = [0u8; 8];
+    /// The button and axis bytes of a read (after the ID and 5Ah), digital or analog.
+    fn switches(&self, analog: bool) -> [u8; 6] {
+        let sw = if analog { !self.buttons } else { !self.buttons | 0x0006 };
+        let [rx, ry, lx, ly] = self.axes;
+        [sw as u8, (sw >> 8) as u8, rx, ry, lx, ly]
+    }
+
+    /// The reply to byte `n` (after the address byte) of a plain 42h read in normal mode, for
+    /// the kernel's pad driver. Returns the byte and whether more follow.
+    fn reply(&self, n: usize) -> (u8, bool) {
         let len = if self.analog { 8 } else { 4 };
-        bytes[0] = if self.analog { 0x73 } else { 0x41 };
-        bytes[1] = 0x5A;
-        bytes[2] = sw as u8;
-        bytes[3] = (sw >> 8) as u8;
-        bytes[4..8].copy_from_slice(&self.axes);
-        let _ = cmd;
-        if n < len { (bytes[n], n + 1 < len) } else { (0xFF, false) }
+        let b = match n {
+            0 => {
+                if self.analog {
+                    0x73
+                } else {
+                    0x41
+                }
+            }
+            1 => 0x5A,
+            _ => self.switches(self.analog).get(n - 2).copied().unwrap_or(0xFF),
+        };
+        if n < len { (b, n + 1 < len) } else { (0xFF, false) }
+    }
+
+    /// The Analog button, pressed by the player: switches the mode unless the game locked it,
+    /// and (psx-spx "Caution 2") stops and locks the motors.
+    pub fn press_analog(&mut self) {
+        if !self.dualshock || self.locked {
+            return;
+        }
+        self.analog = !self.analog;
+        self.map = [0xFF; 6];
+        self.motors = [0; 2];
+    }
+
+    /// A motor byte of a read: `v` sent as data byte `i` (0-5).
+    fn motor_byte(&mut self, i: usize, v: u8) {
+        if !self.dualshock {
+            return;
+        }
+        if self.configured {
+            match self.map[i] {
+                0 => self.motors[0] = if v & 1 != 0 { 0xFF } else { 0 },
+                1 => self.motors[1] = v,
+                _ => {}
+            }
+        } else if i == 0 {
+            self.arg = v;
+        } else if i == 1 {
+            // The old method: xx 40h-7Fh with yy bit 0 runs the small motor.
+            self.motors[0] = if self.arg & 0xC0 == 0x40 && v & 1 != 0 { 0xFF } else { 0 };
+        }
+    }
+
+    /// Byte `n` of a transaction (after the address byte), `v` the byte the console sent with
+    /// it. Returns the reply and whether the pad pulls /ACK for more.
+    fn exchange(&mut self, n: usize, v: u8) -> (u8, bool) {
+        if n == 0 {
+            self.cmd = v;
+            self.in_config = self.config;
+            let id = if self.in_config {
+                0xF3
+            } else if self.analog {
+                0x73
+            } else {
+                0x41
+            };
+            // A digital pad answers 42h only; a DualShock 42h/43h, and 40h-4Fh in config mode.
+            // Anything else gets the ID and no /ACK (psx-spx: SCPH-1180 on 43h).
+            let more = v == 0x42 || (self.dualshock && (v == 0x43 || (self.in_config && (0x40..=0x4F).contains(&v))));
+            return (id, more);
+        }
+        let len = if self.in_config || self.analog { 8 } else { 4 };
+        if n >= len {
+            return (0xFF, false);
+        }
+        let more = n + 1 < len;
+        if n == 1 {
+            return (0x5A, more);
+        }
+        let i = n - 2;
+        let r = if !self.in_config {
+            if self.cmd == 0x42 {
+                self.motor_byte(i, v);
+            } else if i == 0 && v == 1 {
+                // 43h with xx = 01h: into config mode.
+                self.config = true;
+                self.configured = true;
+            }
+            self.switches(self.analog)[i]
+        } else {
+            if i == 0 && self.cmd != 0x42 {
+                self.arg = v;
+            }
+            let ii = self.arg;
+            match self.cmd {
+                0x42 => {
+                    self.motor_byte(i, v);
+                    self.switches(true)[i]
+                }
+                0x43 => {
+                    if i == 0 {
+                        self.config = v == 1;
+                    }
+                    0
+                }
+                0x44 => {
+                    match i {
+                        0 if v <= 1 => self.analog = v == 1,
+                        1 => self.locked = v & 3 == 3,
+                        _ => {}
+                    }
+                    0
+                }
+                0x45 => [0x01, 0x02, self.analog as u8, 0x02, 0x01, 0x00][i],
+                0x46 => match (ii, i) {
+                    (0, 2..=5) => [0x01, 0x02, 0x00, 0x0A][i - 2],
+                    (1, 2..=5) => [0x01, 0x01, 0x01, 0x14][i - 2],
+                    _ => 0,
+                },
+                0x47 => [0, 0, 0x02, 0, 0x01, 0][i],
+                0x48 => (i == 4 && ii <= 1) as u8,
+                0x4C => match (ii, i) {
+                    (0, 3) => 0x04,
+                    (1, 3) => 0x07,
+                    _ => 0,
+                },
+                0x4D => {
+                    let old = self.map[i];
+                    self.map[i] = v;
+                    old
+                }
+                _ => 0,
+            }
+        };
+        (r, more)
     }
 }
 
@@ -263,7 +419,6 @@ pub struct Sio0 {
     target: Target,
     /// Bytes exchanged with the target after the address byte.
     step: usize,
-    pad_cmd: u8,
 }
 
 impl Default for Sio0 {
@@ -291,7 +446,6 @@ impl Sio0 {
             irq_flag: false,
             target: Target::None,
             step: 0,
-            pad_cmd: 0,
         }
     }
 
@@ -372,10 +526,7 @@ impl Sio0 {
                 }
             },
             Target::Pad => {
-                if self.step == 0 {
-                    self.pad_cmd = v;
-                }
-                let r = self.pads[p].reply(self.step, self.pad_cmd);
+                let r = self.pads[p].exchange(self.step, v);
                 self.step += 1;
                 r
             }
@@ -462,7 +613,7 @@ impl Sio0 {
         }
         let mut n = 0;
         loop {
-            let (v, more) = pad.reply(n, 0x42);
+            let (v, more) = pad.reply(n);
             if n == 0 {
                 b[1] = v;
             } else if n >= 2 && n - 2 < 32 {
@@ -520,6 +671,61 @@ impl Sio1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One pad transaction byte by byte (after the address byte): the replies.
+    fn pad_tx(p: &mut Pad, bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (n, &b) in bytes.iter().enumerate() {
+            let (r, more) = p.exchange(n, b);
+            out.push(r);
+            if !more {
+                break;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_dualshock_config_protocol_and_rumble() {
+        let mut p = Pad { dualshock: true, ..Pad::default() };
+        // Old method before any config: 42h with xx=40h, yy=01h runs the small motor.
+        assert_eq!(pad_tx(&mut p, &[0x42, 0, 0x40, 0x01]), [0x41, 0x5A, 0xFF, 0xFF]);
+        assert_eq!(p.motors, [0xFF, 0]);
+        pad_tx(&mut p, &[0x42, 0, 0, 0]);
+        assert_eq!(p.motors, [0, 0]);
+        // Enter config mode: the reply is the button read, then ID F3h with nine-byte frames.
+        assert_eq!(pad_tx(&mut p, &[0x43, 0, 1, 0]), [0x41, 0x5A, 0xFF, 0xFF]);
+        assert_eq!(pad_tx(&mut p, &[0x45, 0, 0, 0, 0, 0, 0, 0]), [0xF3, 0x5A, 0x01, 0x02, 0x00, 0x02, 0x01, 0x00]);
+        // 44h: analog on, locked.
+        pad_tx(&mut p, &[0x44, 0, 1, 3, 0, 0, 0, 0]);
+        assert!(p.analog && p.locked);
+        assert_eq!(pad_tx(&mut p, &[0x46, 0, 1, 0, 0, 0, 0, 0]), [0xF3, 0x5A, 0, 0, 0x01, 0x01, 0x01, 0x14]);
+        assert_eq!(pad_tx(&mut p, &[0x4C, 0, 0, 0, 0, 0, 0, 0])[5], 0x04);
+        assert_eq!(pad_tx(&mut p, &[0x47, 0, 0, 0, 0, 0, 0, 0]), [0xF3, 0x5A, 0, 0, 0x02, 0, 0x01, 0]);
+        // 4Dh: map small to byte 0, large to byte 1; the reply is the old map.
+        assert_eq!(pad_tx(&mut p, &[0x4D, 0, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF]), [0xF3, 0x5A, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        // Exit config.
+        assert_eq!(pad_tx(&mut p, &[0x43, 0, 0, 0, 0, 0, 0, 0]), [0xF3, 0x5A, 0, 0, 0, 0, 0, 0]);
+        // Back in normal mode, analog (73h), the motors from the read's bytes.
+        let r = pad_tx(&mut p, &[0x42, 0, 0x01, 0xC0, 0, 0, 0, 0]);
+        assert_eq!(r[0], 0x73);
+        assert_eq!(r.len(), 8);
+        assert_eq!(p.motors, [0xFF, 0xC0]);
+        // The lock holds against the Analog button.
+        p.press_analog();
+        assert!(p.analog);
+        // The old method is off for good once config was used.
+        pad_tx(&mut p, &[0x42, 0, 0x40, 0x00, 0, 0, 0, 0]);
+        assert_eq!(p.motors, [0, 0]);
+    }
+
+    #[test]
+    fn a_digital_pad_has_no_config_mode() {
+        let mut p = Pad::default();
+        assert_eq!(pad_tx(&mut p, &[0x43, 0, 1, 0]), [0x41]);
+        assert_eq!(pad_tx(&mut p, &[0x42, 0, 0x40, 0x01]), [0x41, 0x5A, 0xFF, 0xFF]);
+        assert_eq!(p.motors, [0, 0]);
+    }
 
     /// Exchanges `bytes` with port 0's devices, returning the replies and whether each acked.
     fn transact(s: &mut Sio0, bytes: &[u8]) -> Vec<(u8, bool)> {

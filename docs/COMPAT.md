@@ -184,6 +184,20 @@ music and voices; the game sets ATV to 80h on all four, its mono mix at double l
 clips on loud passages as it would on hardware's "incomplete saturation") make sound; FF7's
 opening FMV and the bombing mission make sound. MGS boots to its Konami logo and intro (Titles).
 
+## DualShock (M6)
+
+`fig_core::sio::Pad` with `dualshock` set (fig-ffi's FB_PAD_DUALSHOCK), from psx-spx
+"Configuration Commands" and "Vibration/Rumble Control": config mode (43h), the mode set and
+lock (44h), 45h-4Ch's constant and indexed replies, the 4Dh motor map, the old one-motor method
+until config mode is first entered, and the motors as host outputs (`Pad::motors`,
+`fb_fig_rumble`). The Analog button goes through `Pad::press_analog`, which a game's lock
+blocks and which stops and unmaps the motors. A digital pad answers only 42h (the ID and no
+/ACK for anything else). Not modelled: the config watchdog (a pad not read for about a second
+resets to digital with the motors locked) and the 5Ah byte turning 00h after a player's mode
+switch. Unit tests: `sio::tests::the_dualshock_config_protocol_and_rumble`,
+`a_digital_pad_has_no_config_mode`. The desktop frontend plugs in a digital pad (no sticks or
+motors in v0.1.0); the mobile apps get both through CORE-ABI v1.3.
+
 ## Titles
 
 All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pinned in

@@ -367,7 +367,8 @@ impl FbCore {
         for port in 0..2 {
             let pad = &mut self.psx.sys.sio0.pads[port];
             pad.connected = self.kinds[port] != FbPadKind::PadNone;
-            pad.analog = self.kinds[port] == FbPadKind::PadDualshock && self.analog[port];
+            pad.dualshock = self.kinds[port] == FbPadKind::PadDualshock;
+            pad.analog = pad.dualshock && self.analog[port];
             pad.buttons = pad_buttons(self.masks[port]);
             let [lx, ly, rx, ry] = self.axes[port].map(axis_byte);
             pad.axes = [rx, ry, lx, ly];
@@ -456,6 +457,10 @@ impl FbCore {
 
     fn run_frame(&mut self) {
         self.psx.run_frame();
+        // The game may switch the mode (config command 44h): the host's copy follows the pad.
+        for (a, pad) in self.analog.iter_mut().zip(&self.psx.sys.sio0.pads) {
+            *a = pad.analog;
+        }
         for (cell, card) in self.card_dirty.iter().zip(self.psx.sys.sio0.cards.iter_mut()) {
             if card.dirty {
                 card.dirty = false;
@@ -773,11 +778,14 @@ pub unsafe extern "C" fn fb_fig_set_input(core: *mut FbCore, port: u32, mask: u3
         with_mut(core, (), |c| {
             let p = port as usize;
             let pressed = mask & !c.masks[p] & MASK_ANALOG != 0;
-            if pressed && c.kinds[p] == FbPadKind::PadDualshock {
-                c.analog[p] = !c.analog[p];
-            }
             c.masks[p] = mask;
             c.apply_host_inputs();
+            if pressed {
+                // The pad decides: a game's lock (config command 44h) holds against the button.
+                let pad = &mut c.psx.sys.sio0.pads[p];
+                pad.press_analog();
+                c.analog[p] = pad.analog;
+            }
         })
     }
 }
@@ -822,8 +830,8 @@ pub unsafe extern "C" fn fb_fig_set_axes(core: *mut FbCore, port: u32, axes: *co
     }
 }
 
-/// v1.3. True while the pad's analog LED is lit. Until the DualShock's config protocol (M6) it
-/// follows the Analog button (mask bit 16) only.
+/// v1.3. True while the pad's analog LED is lit: the Analog button (mask bit 16) unless the game
+/// locked it, or the game's own choice (config command 44h).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_fig_pad_analog(core: *const FbCore, port: u32) -> bool {
     if port > 1 {
@@ -832,15 +840,19 @@ pub unsafe extern "C" fn fb_fig_pad_analog(core: *const FbCore, port: u32) -> bo
     unsafe { with_ref(core, false, |c| c.kinds[port as usize] == FbPadKind::PadDualshock && c.analog[port as usize]) }
 }
 
-/// v1.3. The DualShock's motors after the last frame: [small 0/255, large 0-255]. Zero until the
-/// config protocol and the motors land (M6).
+/// v1.3. The DualShock's motors after the last frame: [small 0/255, large 0-255]; zero for other
+/// pads and until the game turns them on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fb_fig_rumble(core: *const FbCore, port: u32, out: *mut u8) {
     if out.is_null() {
         return;
     }
-    let v = unsafe { with_ref(core, [0u8; 2], |_| [0, 0]) };
-    let _ = port;
+    let v = unsafe {
+        with_ref(core, [0u8; 2], |c| {
+            let p = port as usize;
+            if p > 1 || c.kinds[p] != FbPadKind::PadDualshock { [0, 0] } else { c.psx.sys.sio0.pads[p].motors }
+        })
+    };
     unsafe { std::slice::from_raw_parts_mut(out, 2).copy_from_slice(&v) };
 }
 

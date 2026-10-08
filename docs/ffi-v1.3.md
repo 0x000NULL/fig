@@ -118,9 +118,11 @@ void     fb_<x>_rumble(const FbCore* core, uint32_t port, uint8_t out[2]);
 ```
 
 The core maps an axis to the pad's byte as `(v >> 8) + 128` (so 0 reads 80h). The DualShock's
-config protocol (43h/44h/45h/46h/47h/4Ch/4Dh, psx-spx "Controllers") is the core's business; Fig
-has the 41h and 73h replies today and adds config mode, the lock and the motors before v0.1.0
-(M6). Until then `fb_fig_pad_analog` follows bit 16 only and `rumble` is zero.
+config protocol (43h/44h/45h/46h/47h/4Ch/4Dh, psx-spx "Controllers") is the core's business.
+Fig implements it from M6: config mode, the mode set and lock (44h, so `fb_fig_pad_analog` can
+change without the button, and bit 16 does nothing while the game holds the lock), the info
+commands, and both motors (the old one-motor method until the game first enters config mode, then
+4Dh's mapping).
 
 ### 4. Discs: create from files, multi-file images, disc swap
 
@@ -308,7 +310,7 @@ Choices the doc leaves open, as implemented and tested in `fig-ffi/tests/abi.rs`
   state is `FB_ERR_STATE`.
 - `audio_read` paces by emulated cycles (48000 frames per 33868800 CPU cycles), not by frames
   times the frame rate: 60 frames from power-on give 48,117 frames of audio.
-- A failed read (ง4) stops the drive's read and fires its error cause: INT5 with stat bit 2
+- A failed read (ยง4) stops the drive's read and fires its error cause: INT5 with stat bit 2
   (SeekError) and error byte 04h. psx-spx lists read errors under INT5 but says "Unknown which
   responses are sent in case of read errors?", so the two bytes are its one documented
   second-response error. Unverified on hardware (COMPAT).
@@ -320,4 +322,4 @@ Choices the doc leaves open, as implemented and tested in `fig-ffi/tests/abi.rs`
 - 2026-10-07: frozen (IOS and Android agreed).
 - 2026-10-07: wording only, no ABI change: the test list's "a card write before
   the first frame leaves FLAG bit 3 clear" now reads "signals no swap (the card's power-on
-  FLAG)", as ง5 says; the golden, the test disc's file names and the implementation notes added.
+  FLAG)", as ยง5 says; the golden, the test disc's file names and the implementation notes added.
