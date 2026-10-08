@@ -129,6 +129,21 @@ Fig's 111,194) fits the PAL video clock too. The sync-mode rows depend on each r
 against HBlank on that console, so they are not compared row for row. The clock-independent
 rows: a 1000-cycle delay reads 1013 (hardware 1011; M6 1015), 5000 reads 5013 (5011).
 
+## Checkpoint differences from the M7 timing (not bugs)
+
+The M7 timing moved 45 compat shots (re-recorded on m7-timing, reviewed
+2026-10-08). Every scripted route reaches the same scenes as v0.1.1, but the game state along
+the way differs where the games' own timing decides it. These are expected, not regressions:
+- **sotn-save:** Alucard has 11 hearts instead of 15 from the Death scene (30300) on, and the
+  file select shows different gold (50 in v0.1.1, 0 now): the route's fights play out a little
+  differently.
+- **ff7-battle:** the results screen reads EXP 642 and level 7 (v0.1.1: 610, level 6), and the
+  fight runs longer, so mp-defeated and victory moved to 14800 and 15200.
+- **ff7-disc2:** the "insert disc 1" artwork differs; the game picks it.
+- **mgs-disc1:** the Konami logo at 300 is a darker point of its fade; at 3600 the
+  "nuclear weapons disposal facility" subtitle is already up.
+- **tekken3:** Arcade picks the opponent itself: Jin now (Nina in M6), who wins.
+
 ## DMA timing (M7)
 
 Three kinds of transfer now run a unit at a time, in time with the CPU: GPU SyncMode 1 (a
