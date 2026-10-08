@@ -69,7 +69,7 @@ pub const CARD_BYTES: usize = CARD_SIZE;
 /// Fig's state format: magic, version, then the media identity and the machine.
 pub const STATE_MAGIC: [u8; 4] = *b"FIG\0";
 /// Raise whenever the machine's serialized layout changes (fig-core states carry no version).
-pub const STATE_VERSION: u32 = 1;
+pub const STATE_VERSION: u32 = 2;
 /// The volume's primary descriptor (ISO9660: sector 16 of the data track).
 const PVD_SECTOR: u32 = 16;
 /// The largest cue sheet `create_disc` reads.

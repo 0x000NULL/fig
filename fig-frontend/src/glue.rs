@@ -27,7 +27,7 @@ pub const PIC_H: usize = 192;
 /// fig-core's save-state format. `Psx::save_state` is bincode of the machine with no version
 /// field of its own, so the frontend's slot header carries this number: raise it whenever
 /// fig-core's state layout changes, so older slots are listed as an older version, not loaded.
-pub const STATE_VERSION: u32 = 1;
+pub const STATE_VERSION: u32 = 2;
 
 /// Fig's slot files: `FIG `, [`STATE_VERSION`], a 256x192 BGR555 picture.
 pub const PSX_SLOTS: SlotFormat =

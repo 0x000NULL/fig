@@ -1,0 +1,33 @@
+# Tekken 3 (USA), scripted on the pad from a cold boot, as tekken3-fight.toml (START skips the
+# intro movie to the main menu, CROSS takes Arcade Mode, CROSS picks Xiaoyu), with the fight
+# kept up to a KO: Xiaoyu throws a punch (SQUARE) every 20 frames and steps forward (RIGHT)
+# between them. Arcade picks the opponent itself (M7: Eddy).
+
+[[step]]
+at = 400
+buttons = ["START"]
+frames = 6
+
+[[step]]
+at = 700
+buttons = ["CROSS"]
+frames = 6
+
+[[step]]
+at = 1000
+buttons = ["CROSS"]
+frames = 6
+
+[[step]]
+at = 1700
+buttons = ["RIGHT"]
+frames = 10
+every = 20
+until = 9000
+
+[[step]]
+at = 1712
+buttons = ["SQUARE"]
+frames = 4
+every = 20
+until = 9000

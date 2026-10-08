@@ -14,10 +14,10 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 # The Konami logo movie (LOGO15XA.STR, MDEC; M5, reviewed 2026-10-07) and the title screen with
 # no input (M3, reviewed 2026-10-07).
 shot = [
-    { frame = 500, name = "logo-rocks", hash = "aa187bfdf1636a38" },
-    { frame = 700, name = "logo-letters", hash = "22bc76dcd8769e53" },
-    { frame = 850, name = "logo-mark", hash = "158763f24d6bf49f" },
-    { frame = 1200, name = "title", hash = "2090726f004edcc8" },
+    { frame = 500, name = "logo-rocks", hash = "dddf0708126588fd" },
+    { frame = 700, name = "logo-letters", hash = "d65027e483c03095" },
+    { frame = 850, name = "logo-mark", hash = "6007d127cd20860b" },
+    { frame = 1200, name = "title", hash = "1f94c93abd2b8c40" },
 ]
 
 [[title]]
@@ -29,13 +29,13 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 input = "sotn-save.toml"
 reboot_at = 36600
 shot = [
-    { frame = 10950, name = "prologue-hydro-storm", hash = "91597fd935e0afad" },
-    { frame = 22000, name = "alucard-gate", hash = "d3fcbcf84da62cd4" },
-    { frame = 30300, name = "death", hash = "32fae55093046dbb" },
-    { frame = 35260, name = "save-room-crystal", hash = "526e8586c2a97263" },
-    { frame = 35500, name = "save-coffin", hash = "d83ed2101a3b86ea" },
-    { frame = 38700, name = "file-select-save", hash = "e88b91d5d99ae921" },
-    { frame = 39800, name = "loaded-save-room", hash = "0d240647ff364a96" },
+    { frame = 10950, name = "prologue-hydro-storm", hash = "6845772d0a41fec9" },
+    { frame = 22000, name = "alucard-gate", hash = "419f997a156468fa" },
+    { frame = 30300, name = "death", hash = "b246d2be66e56315" },
+    { frame = 35260, name = "save-room-crystal", hash = "2285aeb83c515848" },
+    { frame = 35500, name = "save-coffin", hash = "ff3b0055a64c66bc" },
+    { frame = 38700, name = "file-select-save", hash = "80177a7efb950a94" },
+    { frame = 39800, name = "loaded-save-room", hash = "31b3bc1d113ed236" },
 ]
 
 [[title]]
@@ -46,10 +46,10 @@ boot = { path = "SCUS_949.00;1", pc = "8003e018" }
 # 2026-10-07.
 input = "crash-play.toml"
 shot = [
-    { frame = 2900, name = "drop-in", hash = "9a1018559cbd9023" },
-    { frame = 3160, name = "crate-jump", hash = "4d7bd27edd0eef95" },
-    { frame = 3260, name = "spin", hash = "9561d1414c8cdc47" },
-    { frame = 3400, name = "jungle-path", hash = "94faa9780b4a67e6" },
+    { frame = 2900, name = "drop-in", hash = "dc2f546ac7d03f89" },
+    { frame = 3160, name = "crate-jump", hash = "2e9e76e96befd197" },
+    { frame = 3260, name = "spin", hash = "bedfc58582bcec9a" },
+    { frame = 3400, name = "jungle-path", hash = "45f9dd0a5338ff89" },
 ]
 
 [[title]]
@@ -60,9 +60,9 @@ boot = { path = "SCUS_942.28;1", pc = "8005b8e0" }
 # Reviewed and pinned 2026-10-07.
 input = "spyro-play.toml"
 shot = [
-    { frame = 5400, name = "artisans", hash = "bf146a7707439b99" },
-    { frame = 5800, name = "statue", hash = "b944caa79123919f" },
-    { frame = 6030, name = "rescued-nestor", hash = "ee10fc52416b029b" },
+    { frame = 5400, name = "artisans", hash = "6fb10090a81b415c" },
+    { frame = 5800, name = "statue", hash = "b4161227cf439fc3" },
+    { frame = 6030, name = "rescued-nestor", hash = "c5a228c9891dcc07" },
     { frame = 6300, name = "nestor", hash = "c9fa9ca17d9fcc9a" },
 ]
 
@@ -78,10 +78,10 @@ pal = true
 input = "spyro-play.toml"
 shot = [
     { frame = 100, name = "sce-europe", hash = "581d701e5699521a" },
-    { frame = 1700, name = "title-language", hash = "18b85640038cc8c1" },
-    { frame = 4100, name = "artisans", hash = "15787d57eef8f3f3" },
-    { frame = 5100, name = "statue", hash = "92f29204bf265fad" },
-    { frame = 5900, name = "rescued-nestor", hash = "efc7674a7fb42b94" },
+    { frame = 1700, name = "title-language", hash = "db59dd631bf79e6d" },
+    { frame = 4100, name = "artisans", hash = "9a18a27a88b56bd4" },
+    { frame = 5100, name = "statue", hash = "df61af9200ffdfe1" },
+    { frame = 5900, name = "rescued-nestor", hash = "a8eca73aaf26e7ab" },
     { frame = 6300, name = "nestor", hash = "5f55b74b3de3abf3" },
 ]
 
@@ -94,11 +94,11 @@ boot = { path = "SCUS_941.63;1", pc = "800110c0" }
 input = "ff7-opening.toml"
 shot = [
     { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
-    { frame = 5200, name = "aerith", hash = "7d6aa44faf2abd76" },
-    { frame = 6000, name = "basket", hash = "8cc62dd787e26da6" },
-    { frame = 6600, name = "loveless-street", hash = "9273eeda9c12721d" },
-    { frame = 7200, name = "reactor", hash = "bb7461853428217c" },
-    { frame = 7800, name = "title-card", hash = "6ccf9fde35fe0ca4" },
+    { frame = 5200, name = "aerith", hash = "6630965752cc0aeb" },
+    { frame = 6000, name = "basket", hash = "ea2d23c75f8f4c3c" },
+    { frame = 6600, name = "loveless-street", hash = "08896b610b4436ed" },
+    { frame = 7200, name = "reactor", hash = "6a51a61457114a32" },
+    { frame = 7800, name = "title-card", hash = "8ad8d2eaee4f9308" },
 ]
 
 [[title]]
@@ -110,9 +110,9 @@ boot = { path = "SCUS_941.63;1", pc = "800110c0" }
 input = "ff7-battle.toml"
 shot = [
     { frame = 13350, name = "mps-arrive", hash = "9a5dfc0c3c2c0c10" },
-    { frame = 13900, name = "command-menu", hash = "abae2ce14a63b710" },
-    { frame = 14400, name = "mp-defeated", hash = "8d2e1bea0bd0a347" },
-    { frame = 15300, name = "victory", hash = "da99da3285886d11" },
+    { frame = 13900, name = "command-menu", hash = "5a26cfba141caed6" },
+    { frame = 14800, name = "mp-defeated", hash = "ce47d208252bceb2" },
+    { frame = 15200, name = "victory", hash = "18d1393dff3dcf16" },
     { frame = 15600, name = "field-after", hash = "9980eaf356fc2d98" },
 ]
 
@@ -126,9 +126,9 @@ input = "ff7-disc2-swap.toml"
 swap = [{ at = 2400, cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue" }]
 shot = [
     { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
-    { frame = 2390, name = "insert-disc-1", hash = "ed41332ac23edc1b" },
-    { frame = 3600, name = "disc-1-starfield", hash = "00278f0313027394" },
-    { frame = 5600, name = "disc-1-aerith", hash = "d66666d86b38846a" },
+    { frame = 2390, name = "insert-disc-1", hash = "e8a08858eed24778" },
+    { frame = 3600, name = "disc-1-starfield", hash = "90814681b41769ca" },
+    { frame = 5600, name = "disc-1-aerith", hash = "99defa8cd33f0e2b" },
 ]
 
 [[title]]
@@ -143,11 +143,11 @@ boot = { path = "slus_005.94;1", pc = "8009b9b0" }
 # M6: boots with no input through the Konami logo and the opening briefing (MDEC, XA voice);
 # reviewed and pinned 2026-10-07.
 shot = [
-    { frame = 300, name = "konami", hash = "4b533311a3180d25" },
+    { frame = 300, name = "konami", hash = "fcffb7c4313605f7" },
     { frame = 1800, name = "kojima", hash = "77b54a321e2535be" },
-    { frame = 3600, name = "discovery", hash = "3dd6da4a2ff8746a" },
-    { frame = 4400, name = "big-boss", hash = "a291d4a556de016b" },
-    { frame = 4800, name = "nuclear-weapon", hash = "dcc2253ccdb886d3" },
+    { frame = 3600, name = "discovery", hash = "b4f0d3ebd9169cfa" },
+    { frame = 4400, name = "big-boss", hash = "1ff533d117cc9449" },
+    { frame = 4800, name = "nuclear-weapon", hash = "bb240c8705d22c67" },
 ]
 
 [[title]]
@@ -161,14 +161,25 @@ swap = [{ at = 3800, cue = "Metal Gear Solid (USA) (Disc 1) (v1.1)/Metal Gear So
 shot = [
     { frame = 3790, name = "insert-disc-1", hash = "633b1f22b3a1b86b" },
     { frame = 3900, name = "press-start-prompt", hash = "f8874170842fb8f6" },
-    { frame = 7000, name = "disc-1-dock-opening", hash = "481e3bdae10d1c0d" },
-    { frame = 9000, name = "disc-1-codec", hash = "25437711993ffec9" },
+    { frame = 7000, name = "disc-1-dock-opening", hash = "76c0c239d2082150" },
+    { frame = 9000, name = "disc-1-codec", hash = "2afbf9777825c022" },
 ]
 
 [[title]]
 name = "tekken3"
 cue = "Tekken 3 (USA)/Tekken 3 (USA).cue"
 boot = { path = "TEKKEN3\\SLUS_004.02;1", pc = "80079c70" }
+# M7: an Arcade fight to its end (tests/inputs/tekken3-ko.toml): Arcade picks Jin, who knocks
+# Xiaoyu out twice; the game over screen. The GPU's command lists now run node by node in time
+# with the CPU (COMPAT "DMA timing").
+input = "tekken3-ko.toml"
+shot = [
+    { frame = 3000, name = "fight", hash = "84dd63ae55b00f2f" },
+    { frame = 3300, name = "ko", hash = "54f23f9b61a92a46" },
+    { frame = 3900, name = "round-2", hash = "5b8550271004e1b7" },
+    { frame = 5700, name = "ko-2", hash = "cf0139df65b81567" },
+    { frame = 6300, name = "game-over", hash = "b712aca1582ecd77" },
+]
 
 [[title]]
 name = "mgs-dock"
@@ -178,11 +189,11 @@ boot = { path = "slus_005.94;1", pc = "8009b9b0" }
 # codec call, then Snake in play (tests/inputs/mgs-dock.toml).
 input = "mgs-dock.toml"
 shot = [
-    { frame = 2550, name = "menu-new-game", hash = "670c5ea301323f53" },
+    { frame = 2550, name = "menu-new-game", hash = "f08f7a57c4aebfef" },
     { frame = 2900, name = "game-level", hash = "0249c404f74d2452" },
-    { frame = 5100, name = "dock-opening", hash = "42e042e6657146e8" },
-    { frame = 9000, name = "codec", hash = "a5b82cc50367b8f5" },
-    { frame = 11450, name = "dock-play", hash = "b3d045c69b88b3fb" },
-    { frame = 11560, name = "walk-north", hash = "d7a8ae1994398b46" },
-    { frame = 11760, name = "walk-west", hash = "8810254ab6830161" },
+    { frame = 5100, name = "dock-opening", hash = "e6141d9abdc97869" },
+    { frame = 9000, name = "codec", hash = "1d424b925e4d33d1" },
+    { frame = 11450, name = "dock-play", hash = "879c83d0d1b3c1eb" },
+    { frame = 11560, name = "walk-north", hash = "a33288a589e7837b" },
+    { frame = 11760, name = "walk-west", hash = "d3ff9c30093521fe" },
 ]

@@ -1,6 +1,7 @@
 # Tekken 3 (USA), scripted on the pad from a cold boot: START skips the intro movie to the main
-# menu, CROSS takes Arcade Mode, CROSS picks Xiaoyu; Round 1 against Nina. In the fight Xiaoyu
-# throws a punch (SQUARE) every 20 frames and steps forward (RIGHT) between them.
+# menu, CROSS takes Arcade Mode, CROSS picks Xiaoyu; Round 1 against the opponent Arcade picks
+# (Nina in M6, Eddy from M7). In the fight Xiaoyu throws a punch (SQUARE) every 20 frames and
+# steps forward (RIGHT) between them.
 
 [[step]]
 at = 400

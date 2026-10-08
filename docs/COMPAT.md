@@ -34,7 +34,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests cpu/cop | PASS | psx.log matched exactly (17 passes + Done). Taught: SWC0 raises CpU with CU0 clear even in kernel mode; an unknown COP0 command (`cop0 1Fh`) does nothing |
 | ps1-tests cpu/code-in-io | PASS | psx.log matched exactly. Taught: code runs from the SPU and DMA registers; the interrupt controller, the MDEC and the scratchpad raise IBE |
 | ps1-tests cpu/io-access-bitwidth | PASS (M4) | under the bitwidth rule (below). Fixed for it, from psx-spx: CD-ROM (DEV5, 8-bit SBUS) wide accesses are one byte access per byte at the same register unless DEV5's Auto Increment bit 13 is set; SIO0 MR keeps bits 0-5 and 8; SIO1 is register storage (MR bits 0-7, CR bit 6 resets, word stores CROP to 16 bits, 1F80105Ch reads "X ROR 8 AND 1F1Fh OR C0C0h"); DICR does not store bit 6 (observed, CLEAN-ROOM); the kernel printf prints `%#x` of 0 as "0" |
-| ps1-tests cpu/access-time | M7 | no assertions upstream ("manually compare"). Fig now: RAM 7.1, BIOS 27.1, scratchpad 0.99, I/O 5.0, SPU 5.0/10.2, cache control 1.1 cycles; hardware: RAM 5.1-5.3, BIOS 7.6/12.9/24.9, scratchpad 0.9-1.5, I/O 2.9-3.8, CD-ROM 8/14/26, SPU 18/18/39, expansion 2 11/26/56. Gated with the timing work |
+| ps1-tests cpu/access-time | M7: matches within 1 cycle but one cell | no assertions upstream ("manually compare"); see "Access timing (M7)" for the table. Open: SPUCNT 32-bit (an unaligned LWL+LWR pair), 78 for 38.94 |
 
 ## Kernel and system (M2)
 
@@ -49,9 +49,10 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
 | ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
-| ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing. From M6 a looping list stops at the first node Fig can prove repeats (Brent's cycle detection) instead of after 1M nodes: Tekken 3's KO scene builds one (frames 2704-2713 of `tekken3-fight.toml`), which cost 600 ms of host time a frame. On hardware the CPU runs between list nodes while the GPU draws, so the game may mend the list mid-walk; Fig's instant transfer cannot (M7) |
-| ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
-| ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
+| ps1-tests dma/chain-looping | M7: behaviour matches, timing open | a looping list now runs until the CPU stops it, with the CPU working between nodes: finished = false, irq = false for both looping chains, as on hardware (M6 stopped it with Brent's cycle detection and reported finished). The work under a looping list takes 20,552 cycles (hardware 25,632; with no DMA 16,056 for 16,040). See "DMA timing (M7)" |
+| ps1-tests dma/chopping | M7: mean error 1.0% | all 130 rows within 4% of hardware but two (-9.8%, -11.0%). See "DMA timing (M7)" |
+| ps1-tests cdrom/timing | M7: measured | needs a disc: run inside `fig-make-test-disc OUTDIR timing.exe` with the data track padded past sector 116 (it reads 100 sectors from 00:02:16). See "CD-ROM timing (M7)" |
+| ps1-tests timers | M7: recorded on a PAL console | runs every mode. **Its psx.log comes from a PAL console**, so its frame-delay and sync-mode rows are not Fig bugs (see "Access timing (M7)"). System-clock delays read 1013 for hardware's 1011 (M6: 1015) |
 
 **Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
 2026-10-07; spu/memory-transfer ruled the same day: its two SyncMode0 tests, count 2). The whole psx.log must appear in the TTY as an in-order subsequence;
@@ -71,6 +72,173 @@ of the log, headers and CRASH cells included, must match exactly, except:
   the word store to T0_TARGET). psx-spx "Unpredictable Things": 32bit reads of a lone 16bit port
   "often return garbage in the unused 16bits"; its "Partial-Word Writes" capture saw a different
   echo for I_MASK (BF800xxxh), so the value is not deterministic.
+- bit 31 masked, 3 cells (count asserted; ruled 2026-10-08, M7): the 32-bit
+  GPUSTAT reads. psx-spx "GPU Status Register": "in 240-lines mode, the bit changes per
+  scanline", so it records which line each read landed on. The row matched before M7 by timing
+  luck, and M7's access costs moved the reads onto odd lines. Every other bit stays exact.
+
+## Access timing (M7)
+
+CPU reads of bus devices are timed from each device's Delay/Size register and COM_DELAY
+(psx-spx "Memory Control"; `System::dev_read_cycles`), at the values the BIOS sets (Fig's
+direct boot holds them from power-on). An access is a number of units (one per byte on an
+8-bit device, per halfword on a 16-bit one), each a strobe of Read Delay + 1 cycles. Between
+units the gap is COM0 + 1 with the recovery period, else 1, plus COM2 with the floating period.
+A load costs 3 + units x strobe + gaps in all. That total is a fit to cpu/access-time on
+hardware: psx-spx gives the waveforms but not the CPU's own overhead. RAM is 5 cycles a load,
+the internal registers 3, the scratchpad 1. Instruction fetches are unchanged (RAM 5, BIOS 23).
+
+**The write queue** (`fig-core/src/wq.rs`; psx-spx "Memory Map", "Write queue"). Four words,
+written out in order, and the CPU goes on after a store. A read of a word still in the queue
+waits until it is written. A fifth store waits for the oldest. Any KSEG1 access (load, store or
+fetch) waits for the queue to empty. Only the timing is modelled: a store takes effect when it is
+issued. How long each entry takes:
+- **RAM: 8 cycles.** This is a fit, with no measurement behind it: ps1-tests dma/chain-looping's
+  no-DMA loop (a volatile load and store of one word, 7 instructions) takes 16,040 cycles for
+  1000 passes on hardware. Fig: 16,056 (M6 13,064; with the M7 read costs and no queue,
+  11,064).
+- **Devices:** the read formula with Write Delay, and the hold period (COM1) in place of the
+  floating period. Unmeasured.
+- **Internal registers:** 3. Unmeasured.
+
+cpu/access-time, cycles a load (8 / 16 / 32-bit), Fig against hardware:
+
+| Segment | Fig M7 | Hardware | Fig M6 |
+|---|---|---|---|
+| RAM | 5.1 / 5.1 / 5.17 | 5.21 / 5.3 / 5.14 | 7.1 / 7.1 / 7.17 |
+| BIOS (DEV2, 0013243Fh) | 7.33 / 13.17 / 25.1 | 7.6 / 12.94 / 24.94 | 27.33 / 27.17 / 27.1 |
+| scratchpad | 0.99 / 0.99 / 0.99 | 1.5 / 1.1 / 0.94 | 0.99 / 0.99 / 0.99 |
+| expansion 1 (DEV0, 0013243Fh) | 7.1 / 13.1 / 25.17 | 6.94 / 13.7 / 25.7 | 7.1 / 7.1 / 7.17 |
+| expansion 2 (DEV8, 00070777h) | 11.16 / 26.0 / 56.0 | 10.99 / 25.99 / 55.98 | 7.16 / 7.0 / 7.0 |
+| expansion 3 (DEV1, 00003022h) | 6.37 / 6.1 / 10.17 | 6.7 / 6.1 / 9.95 | 7.37 / 7.1 / 7.17 |
+| internal registers (DMA, pads, SIO, RAM_SIZE, I_STAT, timers, GPU, MDEC) | 3.0-3.24 | 2.92-3.8 | 5.0-5.24 |
+| CD-ROM (DEV5, 00020843h) | 8.0 / 14.0 / 26.0 | 8.0 / 14.0 / 25.93 | 9.0 / 9.0 / 5.0 |
+| SPU (DEV4, 200931E1h) | 18.16 / 18.0 / **78.16** | 17.99 / 17.99 / 38.94 | 5.16 / 5.0 / 10.16 |
+| cache control | 1.1 / 1.17 / 1.1 | 0.95 / 1.9 / 1.9 | 1.1 / 1.17 / 1.1 |
+
+**Open: SPUCNT 32-bit.** 1F801DAAh is not word-aligned, so the test's 32-bit read compiles to
+LWL + LWR. Fig makes each a full word read of the SPU (2 x 39). Hardware's 38.94 suggests the
+bus moves only the bytes each instruction needs, but two halfword reads would be 36, and
+nothing documents it, so it is not modelled.
+
+**The timers log is a PAL console's.** ps1-tests timers prints a frame delay as (elapsed mod
+65536) + 65535. Hardware's 112.5k (system clock) and 71,410 (clock/8) both give an elapsed
+frame of 571,288 cycles, 263 lines x 2172.3: psx-spx's "NTSC mode on a PAL console". Fig is
+an NTSC console (566,107 cycles, so 107,3xx and 70,759). The dot-clock row (112,030 against
+Fig's 111,194) fits the PAL video clock too. The sync-mode rows depend on each read's phase
+against HBlank on that console, so they are not compared row for row. The clock-independent
+rows: a 1000-cycle delay reads 1013 (hardware 1011; M6 1015), 5000 reads 5013 (5011).
+
+## Checkpoint differences from the M7 timing (not bugs)
+
+The M7 timing moved 45 compat shots (re-recorded on m7-timing, reviewed
+2026-10-08). Every scripted route reaches the same scenes as v0.1.1, but the game state along
+the way differs where the games' own timing decides it. These are expected, not regressions:
+- **sotn-save:** Alucard has 11 hearts instead of 15 from the Death scene (30300) on, and the
+  file select shows different gold (50 in v0.1.1, 0 now): the route's fights play out a little
+  differently.
+- **ff7-battle:** the results screen reads EXP 642 and level 7 (v0.1.1: 610, level 6), and the
+  fight runs longer, so mp-defeated and victory moved to 14800 and 15200.
+- **ff7-disc2:** the "insert disc 1" artwork differs; the game picks it.
+- **mgs-disc1:** the Konami logo at 300 is a darker point of its fade; at 3600 the
+  "nuclear weapons disposal facility" subtitle is already up.
+- **tekken3:** Arcade picks the opponent itself: Jin now (Nina in M6), who wins.
+
+## DMA timing (M7)
+
+Three kinds of transfer now run a unit at a time, in time with the CPU: GPU SyncMode 1 (a
+block per unit), GPU SyncMode 2 (a list node per unit), and SyncMode 0 with chopping on any
+channel (a DMA window per unit). Each unit holds the bus, then leaves a gap. psx-spx "CPU
+Operation during DMA": the CPU runs from the i-cache, the scratchpad and the write queue while
+the DMA has the bus, and its RAM, BIOS and I/O reads wait for a gap they fit in. A read
+longer than the gap after a block or node goes anyway, and the next unit waits for it (a
+looping list never ends, so the CPU must get through). Chopping windows keep their time. The
+other transfers move at once with the CPU held, as before (about 17 cycles per 16 words).
+
+The costs are fitted to dma/chopping (DMA2, 2048 words); psx-spx gives the rules, not the
+numbers:
+- a SyncMode 1 block holds the bus for its words plus 2 cycles per 16 words, then leaves a
+  gap of 10;
+- a chopping window holds it for its words (at the channel's rate) + 6, plus a cycle per 16
+  words, then leaves the CPU window: 1 << N cycles, at most 32 cycles per word of the DMA
+  window (hardware: DMA window 1 with CPU windows 32, 64 and 128 all take 39-40 cycles a
+  word);
+- a list node holds it for its words plus refresh, then leaves a gap of 6.
+
+dma/chopping, Fig against hardware: mean error 1.03% over 130 rows. The outliers are DMA
+window 1 / CPU window 2 (-9.8%) and DMA window 2 / CPU window 1 (-11.0%); in both, hardware
+sits off its own trend.
+
+**Open: the list-node cost.** Under a looping list, chain-looping's CPU work takes 25,632
+cycles on hardware; Fig takes 20,552 with a gap of 6. The result swings with the gap (16,016
+to 20,552 for gaps of 2 to 12), because the loop phase-locks with the 16-cycle pass. The
+hypothesis: the write queue's drains also wait for the DMA on hardware, and Fig's queue drains
+regardless, so each pass loses less. Not pursued further in M7 (one data point).
+
+Tekken 3's KO scene builds such a looping list (frames 2704-2713 of `tekken3-fight.toml`).
+M6 stopped it with Brent's cycle detection. It now runs until the game stops it, at 222 fps for
+the whole fight script. Brent's stop remains only for lists on channels other than the GPU,
+which still move at once.
+
+## CD-ROM timing (M7)
+
+psx-spx "CDROM - Response Timings" gives the first responses, GetID, Pause, Stop and the sector
+rate; seek and spin-up times are "still unknown". ps1-tests cdrom/timing measures them on
+hardware. Its `measure()` counts in 8-cycle units with one overflow, so spans past about 1.05M
+cycles read modulo 524,288. Unwrapped, its Pause completes match psx-spx's "about 5 sectors",
+which Fig keeps. Fig against hardware (averages):
+
+| | Fig M7 | Hardware | Fig M6 |
+|---|---|---|---|
+| first responses | 50,472 (psx-spx's Nop average) | 34k-58k by command | the same |
+| Init complete | 476,142 | 476,300 (138k..601k) | 80,956 |
+| sector, single / double | 451,100 / 225,543 (psx-spx's exact 930h/4/44100) | 446,1xx / 222,2xx | the same |
+| first sector after Setloc + ReadN, single | 787,560 | 784k (668k..984k) | 472,312 |
+| first sector, double | 561,760 | 865k (554k..1,024k) | 251,768 |
+
+**Fitted:** Init's second response (476,300), and a seek's fixed part (330,000 cycles, M6:
+20,000). The distance part (60 cycles a sector) and the spin-up (half a second with the motor
+off) are still guesses. This is a fit to one seek distance (100 sectors back), read without the
+wrap.
+
+**Open:** the double-speed first sector. Each double-speed run follows a Setmode from single to
+double, so it probably includes a speed change that psx-spx does not time. The drive's sector
+rate on that console is 1.2% faster than psx-spx's exact figure (psx-spx's own measured average
+is 0.2% faster); Fig keeps the exact one, which CD-DA and XA streaming need.
+
+## GPU drawing time (M7)
+
+The GPU now takes time to draw. Each pixel inside the drawing area adds its mode's cost; fills
+and VRAM-to-VRAM copies add theirs per pixel (`gpu::draw_cost`). The total becomes a busy time
+after each GP0 word, from the CPU or from a DMA unit. While it runs, GPUSTAT bit 26 (ready for
+a command) and bit 28 (ready for a DMA block, and with it DMA direction 2's request, bit 25)
+read 0, and a GPU list node waits for the node before it to be drawn. Commands still take
+effect when they arrive; only the timing waits. psx-spx: "GPU polygon rendering time is
+unknown".
+
+Costs per pixel, in CPU cycles, fitted to gpu/bandwidth (320x240 primitives, 400 of each):
+flat 0.535, semi-transparent 0.81, textured 1.06 (4-bit; semi-transparent or not), a 15-bit
+texture 2.80, fill 0.085, VRAM-to-VRAM copy 1.34. A VRAM-to-CPU DMA block costs 1.5 cycles a
+word, not 1.
+
+| Row | Hardware (hblanks) | Fig M7 | Fig M6 |
+|---|---|---|---|
+| vramToCpu | 15,770 | 16,124 | 12,556 |
+| cpuToVram | 12,195 | 12,553 | 12,554 |
+| vramToVram | 19,132 | 19,162 | 43 |
+| FillScreen GP0(2) | 1,216 | 1,276 | 67 |
+| Rectangle | 7,603 | 7,700 | 70 |
+| Rectangle (semitransparent) | 11,455 | 11,626 | 71 |
+| Rectangle textured | 15,138 | 15,195 | 71 |
+| Polygon quad | 7,727 | 7,713 | 81 |
+| Polygon quad (semi) | 11,648 | 11,638 | 83 |
+| Polygon quad textured | 39,938 | 40,012 | 55 |
+| Polygon quad (1/4 off screen) | 5,845 | 5,804 | 82 |
+| Polygon quad (1/2 off screen) | 3,968 | 3,895 | 82 |
+
+Unmeasured, so not modelled: per-primitive setup time, Gouraud shading (costs as flat),
+8-bit textures (cost as 4-bit), lines (cost per pixel like polygons), and the texture cache's
+dependence on the UV pattern (the 15-bit row is one stretched quad).
 
 **Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
 eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
@@ -116,7 +284,7 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 | ps1-tests gpu/mask-bit | PASS | psx.log |
 | ps1-tests gpu/transparency | PASS | under its rule (agreed 2026-10-07): the drawn 320x240 equals the dump (all four blend modes) and the rest of Fig's VRAM is black. The program clears all of VRAM first (clearScreenColor's four fills, 512x256 three times and 3F1h->400h wide once, all survive GP0(02h)'s size masking; `gpu::tests::fill_masking`), yet the dump is white outside 320x240: it was not taken from this program's state (perhaps an older build whose single 1024x512 clear masked to nothing) |
 | ps1-tests gpu/lines | PASS | under its rule (agreed 2026-10-07): exact except 64 masked pixels, the last segment of each gouraud polyline, whose end colour the program never sets (`setRGB2` twice, no `setRGB3`), so it comes from the stack. The mask is the two 32-pixel diagonals from (150,140) and (210,140), count asserted |
-| ps1-tests gpu/bandwidth | M7 | runs to Done; prints draw timings (Fig's GPU draws in zero time) |
+| ps1-tests gpu/bandwidth | M7: all rows within 5% | draw timings within 2% but FillScreen (+4.9%), cpuToVram (+2.9%) and vramToCpu (+2.2%). M6 drew in zero time (43-83 hblanks for 1,216-39,938). See "GPU drawing time (M7)" |
 | ps1-tests gpu/benchmark | M4 | renders the scene like the reference screenshot (text aside: its frame times); interactive, needs the pad |
 | ps1-tests gpu/version-detect | runs | reports GPU version 2 (no reference) |
 | ps1-tests gpu/animated-triangle | runs | no reference |
@@ -139,7 +307,7 @@ decode improves and never lowered without a ruling, and each test prints its mea
 | ps1-tests mdec/frame 15-bit, PIO build | the same over x < 304; floor `FRAME15_PIO_EXACT_BP` | 64,104 / 72,960 (87.86%). The last 16-pixel stripe is never written: the source waits for "out FIFO not empty" after every word, the last one included, and step-by-step-log shows hardware's FIFO empty there too (status `8604FFFFh`). The shared dump is the DMA build's |
 | ps1-tests mdec/frame 24-bit, DMA build | bytes exact, within 1 and within 3 at least `FRAME24_EXACT_BP`, `_WITHIN1_BP`, `_WITHIN3_BP`; worst at most `FRAME24_WORST` | 68.96%, 95.06%, 99.99%; worst 7 |
 | ps1-tests mdec/frame 24-bit, PIO build | not comparable | its reader logs "Swizzling for colorDepth 24 not implemented" and copies the 8x8 block order as is, so on hardware too its picture is not the dump's |
-| ps1-tests mdec/step-by-step-log | M7 (timing) | the status register at every step depends on the FIFO depths and when each block comes out |
+| ps1-tests mdec/step-by-step-log | M7: analysed, open | the status register at every step depends on FIFO depths and decode times psx-spx does not give. What the hardware log shows (one 15-bit colour macroblock stream, fed and read by the CPU): the decoder starts only once 32 input words are in (the current-block field stays 4 = Cr until then). The input FIFO reports full after 96, 32, 64 and 32 words in successive input phases, as output backs up. Output comes 32 words a block, and the field steps 15 words into a block, then every 32. The data-out request drops 24 words before the FIFO empties. The log has 10 alternating phases; Fig's FIFOs are unbounded and its decode instant, so it has 2 (all input, then all output). Matching it means fitting the FIFO depths and decode times to this one log. Games feed the MDEC by DMA with the request handshakes, which Fig follows, so it is left open |
 | ps1-tests mdec/movie | runs | no reference |
 
 **The 24-bit fold.** 24-bit pixels are bytes packed into VRAM words, and the dump keeps 15 bits of
@@ -217,7 +385,7 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Spyro the Dragon (Europe, Australia) (En,Fr,De,Es,It) | `SCES_014.38;1` | 80060D10h | 801FFFF0h | **M7: PAL, in play** (`spyro-pal`, spyro-play.toml's input unchanged: SCEE's "presents", the title with its language line, the intro, Artisans, Nestor freed) (6 shots, reviewed and pinned 2026-10-08). See "PAL (M7)" |
 | Final Fantasy VII (USA), discs 1-3 | `SCUS_941.63;1` / `.64` / `.65` | 800110C0h | 801FFF00h | **M7: the first battle, won** (`ff7-battle`, `tests/inputs/ff7-battle.toml`: the opening, Barret's lines, the walk up the platform, two Shinra MPs, Attack until the results, back on the field; 5 shots, reviewed and pinned 2026-10-08) |
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively). Its patches land on the C(06h) and GetConf decoys (Kernel patches). **M7: in play** in the dock (`mgs-dock`, `tests/inputs/mgs-dock.toml`: the menu, NORMAL, the dock opening, Campbell's voiced codec call, then Snake walking north and west; 7 shots, reviewed and pinned 2026-10-08). **M6: boots** to the Konami logo, "A Hideo Kojima Game" and the intro, with sound (five checkpoints, no input, reviewed and pinned 2026-10-07: konami 300, kojima 1800, discovery 3600, big-boss 4400, nuclear-weapon 4800). It was stuck black: MGS runs its own cooperative scheduler on its own PCB and TCB array (it points 80000108h at 8000E748h and 80000110h at 8000E750h) and preempts from an interrupt handler by writing that PCB, so the switch lands on the way out of the exception. Fig's HLE kernel had cached its own PCB and TCB addresses; it now reaches the current TCB, the TCBs and the EvCBs through the table of tables at every use, as psx-spx describes (`kernel::tests::the_kernel_follows_a_game_s_own_pcb_and_tcbs`). Without it the game idled in its debug-console thread (game thread 11, polling a getchar stub) |
-| Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`) |
+| Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA). M6: boots, plays its intro FMV, and `tests/inputs/tekken3-fight.toml` (START skips the movie, CROSS Arcade, CROSS Xiaoyu) fights Nina through round 1 into round 2; the speed title of the bench (`scripts/bench-m6.sh`). **M7: an Arcade fight to its end** (`tests/inputs/tekken3-ko.toml`, 5 shots: the fight, a KO, round 2, the second KO, the game over screen). Arcade picks the opponent itself, and the M7 timing changed whom: Jin, who wins (M6: Nina; on the branch before the GPU list fix, Eddy). The KO scene's command lists now run node by node with the CPU between them; none in this run is a looping list |
 
 ## PAL (M7)
 

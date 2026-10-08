@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 — unreleased
+
+- **Save states from v0.1.x won't load.** The machine's timing changed, so the state format did
+  too: the player says a slot is from an older version and starts the game fresh. Memory-card
+  saves are not affected.
+- Timing closer to the hardware: memory and device access costs, the CPU's write queue, DMA that
+  runs alongside the CPU (blocks, command lists and chopping), and CD-ROM seek and Init times.
+
 ## v0.1.1 — 2026-10-08
 
 - PAL games now run at full speed, on the desktop and through fig-ffi for the mobile apps.

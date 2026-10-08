@@ -39,6 +39,8 @@ pub(super) struct Mode {
     pub clut_y: i32,
     /// GP0(E1h) bits 5-6.
     pub blend: u32,
+    /// Drawing time per pixel, in thousandths of a CPU cycle (`super::draw_cost`).
+    pub cost: u64,
 }
 
 /// An 11-bit signed vertex field.
@@ -69,6 +71,7 @@ impl Gpu {
             clut_x: ((clut & 0x3F) * 16) as i32,
             clut_y: ((clut >> 6) & 0x1FF) as i32,
             blend: (page >> 5) & 3,
+            cost: super::draw_cost(textured, ((page >> 7) & 3).min(2), c & (1 << 25) != 0),
         }
     }
 
@@ -122,6 +125,7 @@ impl Gpu {
         if !self.in_area(x, y) {
             return;
         }
+        self.draw_cost += m.cost;
         let i = (y as usize % VRAM_H) * VRAM_W + x as usize % VRAM_W;
         let back = self.vram[i];
         if self.mask_check && back & 0x8000 != 0 {

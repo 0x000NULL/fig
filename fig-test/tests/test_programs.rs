@@ -216,8 +216,10 @@ fn gte_fuzz() {
 /// reads Sony's first opcode and is never applicable (3 lines); EXPANSION3 (DEV1) has no device
 /// and its reads are bus residue psx-spx does not model (3 lines); the 32-bit reads of the
 /// 16-bit I_MASK and T0_TARGET compare their low 16 bits only, the upper half being what
-/// psx-spx calls "garbage in the unused 16bits" (6 cells). Every other line, the headers and
-/// the CRASH cells included, must match exactly.
+/// psx-spx calls "garbage in the unused 16bits" (6 cells); the 32-bit GPUSTAT reads mask bit 31,
+/// which "changes per scanline" in 240-line mode (psx-spx), so it shows which line each read
+/// landed on (3 cells; ruled 2026-10-08, M7). Every other line, the headers
+/// and the CRASH cells included, must match exactly.
 #[test]
 fn cpu_io_access_bitwidth() {
     let Some(dir) = fig_test::tests_dir() else {
@@ -241,19 +243,21 @@ fn cpu_io_access_bitwidth() {
             skipped += 1;
             continue;
         }
-        if width == 32 && (w.starts_with("I_MASK ") || w.starts_with("T0_TARGET ")) {
+        let odd_line = width == 32 && w.starts_with("GPUSTAT ");
+        if odd_line || (width == 32 && (w.starts_with("I_MASK ") || w.starts_with("T0_TARGET "))) {
+            let keep = if odd_line { 0x7FFF_FFFF } else { 0xFFFF };
             let cells = |l: &str| {
                 l.split_whitespace().skip(2).map(|c| u32::from_str_radix(c.trim_start_matches("0x"), 16).unwrap()).collect::<Vec<_>>()
             };
             let (gc, wc) = (cells(g), cells(w));
             assert_eq!(gc.len(), wc.len(), "{g}\n{w}");
             for (a, b) in gc.iter().zip(&wc) {
-                assert_eq!(a & 0xFFFF, b & 0xFFFF, "low 16 bits:\n got {g}\nwant {w}");
+                assert_eq!(a & keep, b & keep, "masked {keep:#x}:\n got {g}\nwant {w}");
                 masked += 1;
             }
             continue;
         }
         assert_eq!(g, w);
     }
-    assert_eq!((skipped, masked), (6, 6), "rule counts: 6 lines not applicable, 6 cells masked");
+    assert_eq!((skipped, masked), (6, 9), "rule counts: 6 lines not applicable, 9 cells masked");
 }

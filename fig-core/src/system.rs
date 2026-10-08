@@ -17,6 +17,24 @@ use crate::mdec::Mdec;
 use crate::sio::{self, Sio0};
 use crate::spu::Spu;
 use crate::timers::Timers;
+use crate::wq::WriteQueue;
+
+/// Bus cycles a queued store to RAM takes to be written out, fitted to ps1-tests
+/// dma/chain-looping's no-DMA loop (a volatile load and store of one word: 16,040 cycles on
+/// hardware for 1000 passes of 7 instructions).
+const RAM_WRITE_CYCLES: u32 = 8;
+/// A queued store to an internal register (unmeasured: the cost of a read).
+const IO_WRITE_CYCLES: u32 = 3;
+
+/// The gap after a SyncMode 1 block (the CPU may use the bus), fitted to ps1-tests
+/// dma/chopping (DMA2, 2048 words: 22,819 cycles in blocks of 1, 3,607 in blocks of 16 on
+/// hardware).
+const DMA_BLOCK_CYCLES: u64 = 10;
+/// The bus time of a chopping window beyond its words (dma/chopping, SyncMode 0).
+const DMA_WINDOW_CYCLES: u64 = 6;
+/// The gap after a linked-list node (the CPU may use the bus), fitted to ps1-tests
+/// dma/chain-looping (the CPU's work under a looping list).
+const DMA_NODE_CYCLES: u64 = 6;
 
 /// Video lines per NTSC frame, and CPU cycles per line in units of 1/2 cycle (2152.5).
 pub const NTSC_LINES: u32 = 263;
@@ -48,12 +66,30 @@ pub struct System {
     pub spu: Spu,
     /// When a SyncMode 1 DMA4 transfer moves its next block (u64::MAX: none running).
     spu_dma_at: u64,
+    /// The transfer run a unit at a time, in time with the CPU (M7): GPU SyncMode 1 blocks and
+    /// SyncMode 2 nodes, and SyncMode 0 with chopping. `dma_step_at` is its next unit (or the
+    /// end of its last one, when `dma_finishing`).
+    dma_run: Option<usize>,
+    dma_step_at: u64,
+    dma_finishing: bool,
+    /// The gap after the current unit.
+    dma_gap: u64,
+    /// The bus is the DMA's until then: the CPU's RAM, BIOS and I/O accesses wait.
+    dma_bus_until: u64,
+    /// Words moved by the stepped transfer, for the DRAM refresh (a cycle per 16 words).
+    dma_refresh: u32,
+    /// The GPU is drawing until then (GPUSTAT bits 26 and 28 read 0; list DMA waits).
+    gpu_busy_until: u64,
     /// Memory control (1F801000h-1F801020h) and RAM_SIZE (1F801060h).
     pub memctrl: [u32; 9],
     pub ram_size: u32,
+    /// The CPU's write queue (timing only).
+    pub wq: WriteQueue,
     /// CPU cycles since power-on.
     pub now: u64,
     next_event: u64,
+    /// The next event other than a DMA unit (`compute_next_event`).
+    other_event: u64,
     // Video timing.
     pub line: u32,
     line_start_half: u64,
@@ -86,10 +122,19 @@ impl System {
             sio1: sio::Sio1::default(),
             spu: Spu::new(),
             spu_dma_at: u64::MAX,
+            dma_run: None,
+            dma_step_at: u64::MAX,
+            dma_finishing: false,
+            dma_gap: 0,
+            dma_bus_until: 0,
+            dma_refresh: 0,
+            gpu_busy_until: 0,
             memctrl: [0x1F00_0000, 0x1F80_2000, 0x0013_243F, 0x0000_3022, 0x0013_243F, 0x2009_31E1, 0x0002_0843, 0x0007_0777, 0x0003_1125],
             ram_size: 0x0000_0B88,
+            wq: WriteQueue::default(),
             now: 0,
             next_event: 0,
+            other_event: 0,
             line: 0,
             line_start_half: 0,
             in_hblank: false,
@@ -123,7 +168,13 @@ impl System {
         self.line_start_half.div_ceil(2) + x2.max(1)
     }
 
-    fn compute_next_event(&self) -> u64 {
+    /// The next event, and (into `other_event`) the next one that is not a DMA unit.
+    fn compute_next_event(&mut self) -> u64 {
+        self.other_event = self.compute_other_event();
+        self.other_event.min(self.dma_step_at)
+    }
+
+    fn compute_other_event(&self) -> u64 {
         let mut e = self.line_end();
         if !self.in_hblank {
             e = e.min(self.hblank_start());
@@ -136,6 +187,15 @@ impl System {
     }
 
     fn run_events(&mut self) {
+        // Only a DMA unit due (the common case under a list or block transfer): run it and
+        // skip the rest.
+        if self.now < self.other_event {
+            while self.now >= self.dma_step_at {
+                self.dma_step();
+            }
+            self.next_event = if self.dma_run.is_some() { self.other_event.min(self.dma_step_at) } else { self.compute_next_event() };
+            return;
+        }
         loop {
             let now = self.now;
             if !self.in_hblank && now >= self.hblank_start() {
@@ -166,6 +226,9 @@ impl System {
         if self.now >= self.spu_dma_at {
             self.spu_dma_block();
         }
+        while self.now >= self.dma_step_at {
+            self.dma_step();
+        }
         self.next_event = self.compute_next_event();
     }
 
@@ -191,6 +254,104 @@ impl System {
             self.line & 1 != 0
         };
         self.timers.dot_div = self.gpu.dot_div();
+    }
+
+    /// The cycles a CPU read from a bus device takes beyond the load's own cycle, from its
+    /// Delay/Size register (`memctrl[dev]`: 2 DEV0 expansion 1, 3 DEV1 expansion 3, 4 DEV2 BIOS,
+    /// 5 DEV4 SPU, 6 DEV5 CD-ROM, 7 DEV8 expansion 2) and COM_DELAY (psx-spx "Memory Control").
+    /// An access is `units` strobes of Read Delay + 1 cycles under one /CS (a 32-bit read of an
+    /// 8-bit device is four). Between units: COM0 + 1 with the recovery period, else 1, plus
+    /// COM2 with the floating period. A load costs 3 + units * strobe + gaps in all, fitted to
+    /// ps1-tests cpu/access-time on hardware under the BIOS's values: BIOS 7/13/25 (hardware
+    /// 7.6/12.94/24.94), expansion 2 11/26/56 (10.99/25.99/55.98), SPU 18/18/39
+    /// (17.99/17.99/38.94), CD-ROM 8/14/26 (8.0/14.0/25.93). Writes go through the write queue
+    /// and are not timed here.
+    pub fn dev_read_cycles(&self, dev: usize, size: Size) -> u32 {
+        let d = self.memctrl[dev];
+        let com = self.memctrl[8];
+        let width = if d & (1 << 12) != 0 { 2 } else { 1 };
+        let units = (size as u32).div_ceil(width);
+        let strobe = (d >> 4 & 0xF) + 1;
+        let mut gap = if d & (1 << 8) != 0 { (com & 0xF) + 1 } else { 1 };
+        if d & (1 << 10) != 0 {
+            gap += com >> 8 & 0xF;
+        }
+        2 + units * strobe + (units - 1) * gap
+    }
+
+    /// The bus time a queued store to a device takes: like a read, with the Write Delay, and the
+    /// hold period (COM1) instead of the floating one between units. Unmeasured.
+    pub fn dev_write_cycles(&self, dev: usize, size: Size) -> u32 {
+        let d = self.memctrl[dev];
+        let com = self.memctrl[8];
+        let width = if d & (1 << 12) != 0 { 2 } else { 1 };
+        let units = (size as u32).div_ceil(width);
+        let strobe = (d & 0xF) + 1;
+        let mut gap = if d & (1 << 8) != 0 { (com & 0xF) + 1 } else { 1 };
+        if d & (1 << 9) != 0 {
+            gap += com >> 4 & 0xF;
+        }
+        2 + units * strobe + (units - 1) * gap
+    }
+
+    /// Waits (runs time on) until cycle `t`.
+    #[inline]
+    fn wait_until(&mut self, t: u64) {
+        if t > self.now {
+            self.advance((t - self.now) as u32);
+        }
+    }
+
+    /// Before a CPU access to the bus (RAM, BIOS, I/O) of `cycles`: wait for the DMA.
+    #[inline]
+    fn cpu_bus(&mut self, cycles: u32) {
+        // The DMA holds the bus for each unit, then leaves a gap (between blocks, between list
+        // nodes, a chopping CPU window). An access waits for a gap it fits in. Between blocks
+        // and nodes, one longer than the gap goes at the gap and the next unit waits for it
+        // (a looping list never ends, so the CPU must get through); a chopping transfer ends,
+        // and its windows keep their time (dma/chopping with 1-cycle CPU windows).
+        loop {
+            if self.dma_bus_until > self.now {
+                self.wait_until(self.dma_bus_until);
+                continue;
+            }
+            if self.dma_run.is_some() && self.dma_step_at > self.now && self.now + cycles as u64 > self.dma_step_at {
+                let chopping = self.dma_run.is_some_and(|n| self.dma.ch[n].sync_mode() == 0);
+                if chopping || cycles as u64 <= self.dma_gap {
+                    self.wait_until(self.dma_step_at);
+                    continue;
+                }
+                self.dma_step_at = self.now + cycles as u64;
+                self.reschedule();
+            }
+            break;
+        }
+    }
+
+    /// A CPU access to the bus taking `cycles` beyond its instruction's own.
+    #[inline]
+    fn bus_access(&mut self, cycles: u32) {
+        self.cpu_bus(cycles + 1);
+        self.advance(cycles);
+    }
+
+    /// Before a read from the bus: KSEG1 waits for the write queue to empty, anything else for
+    /// a queued store to the same word.
+    #[inline]
+    fn wq_before_read(&mut self, addr: u32) {
+        let t = if addr >> 29 == 5 { self.wq.flushed_at(self.now) } else { self.wq.read_at(self.now, addr & 0x1FFF_FFFC) };
+        self.wait_until(t);
+    }
+
+    /// A store to the bus goes into the write queue (KSEG1 waits for it to empty first).
+    #[inline]
+    fn wq_store(&mut self, addr: u32, cycles: u32) {
+        if addr >> 29 == 5 {
+            let t = self.wq.flushed_at(self.now);
+            self.wait_until(t);
+        }
+        let t = self.wq.push(self.now, addr & 0x1FFF_FFFC, cycles);
+        self.wait_until(t);
     }
 
     /// Advances time; runs any events that came due.
@@ -245,7 +406,7 @@ impl System {
             // A word read at 1F801800h repeats HSTS four times (psx-spx "Misc").
             0x800..=0x803 => u32::from_ne_bytes([self.cdrom.read8(0); 4]),
             0x810..=0x813 => self.gpu.read(),
-            0x814..=0x817 => self.gpu.status(),
+            0x814..=0x817 => self.gpu_status(),
             0x820..=0x823 => {
                 let v = self.mdec.read();
                 self.try_dma(dma::MDEC_IN);
@@ -311,7 +472,10 @@ impl System {
                 self.cdrom.write8(phys & 3, v as u8, self.now, &mut self.irq);
                 self.reschedule();
             }
-            0x810 => self.gpu.gp0(v),
+            0x810 => {
+                self.gpu.gp0(v);
+                self.gpu_settle(self.now);
+            }
             0x820 => {
                 self.mdec.write(word);
                 self.try_dma(dma::MDEC_IN);
@@ -374,6 +538,17 @@ impl System {
                 return;
             }
         }
+        let chopped = c.sync_mode() == 0 && c.chcr & (1 << 8) != 0;
+        if chopped || (n == dma::GPU && matches!(c.sync_mode(), 1 | 2)) {
+            if self.dma_run.is_none() {
+                self.dma_run = Some(n);
+                self.dma_finishing = false;
+                self.dma_refresh = 0;
+                self.dma_step_at = self.now.max(self.dma_bus_until);
+                self.reschedule();
+            }
+            return;
+        }
         let words = match c.sync_mode() {
             0 => self.dma_block(n),
             // The MDEC's channels move a block per data request (psx-spx "DMA Channels",
@@ -394,6 +569,7 @@ impl System {
             dma::PIO => 20,
             _ => 1,
         };
+        self.gpu_settle(self.now);
         self.advance((words * per_word + words / 16).max(1));
         if c.sync_mode() == 1 && self.dma.ch[n].bcr >> 16 != 0 {
             return; // paused on the device's request, blocks still to go
@@ -401,6 +577,150 @@ impl System {
         if self.dma.complete(n) {
             self.irq.raise(irq::DMA);
         }
+    }
+
+    /// One unit of the stepped transfer (`dma_run`), at `dma_step_at`: a SyncMode 1 block, a
+    /// list node, or a chopping window. The CPU runs between units; a unit waits for a CPU bus
+    /// access in progress.
+    fn dma_step(&mut self) {
+        let Some(n) = self.dma_run else {
+            self.dma_step_at = u64::MAX;
+            return;
+        };
+        let c = self.dma.ch[n];
+        // A unit starts on time: the CPU's accesses fit into the gaps between units (cpu_bus).
+        // A list node waits for the GPU to finish drawing the one before it, leaving the bus to
+        // the CPU meanwhile (the gap runs until then).
+        let t = self.dma_step_at;
+        if n == dma::GPU && c.sync_mode() == 2 && self.gpu_busy_until > t && c.busy() && !self.dma_finishing {
+            self.dma_gap += self.gpu_busy_until - t;
+            self.dma_step_at = self.gpu_busy_until;
+            return;
+        }
+        self.dma_step_at = u64::MAX;
+        if !c.busy() || !self.dma.enabled(n) {
+            self.dma_run = None; // stopped by the CPU (CHCR or DPCR)
+            return;
+        }
+        if self.dma_finishing {
+            self.dma_run = None;
+            if self.dma.complete(n) {
+                self.irq.raise(irq::DMA);
+            }
+            return;
+        }
+        let count = |v: u32| if v == 0 { 0x1_0000 } else { v };
+        let (bus, gap, last) = match c.sync_mode() {
+            1 => {
+                let (bs, ba) = (count(c.bcr & 0xFFFF), count(c.bcr >> 16));
+                self.dma_words(n, bs);
+                self.dma.ch[n].bcr = ((ba - 1) & 0xFFFF) << 16 | (c.bcr & 0xFFFF);
+                // Two refresh cycles per 16 words here (fitted: blocks of 16 to 128 words).
+                // Reading VRAM takes 1.5 cycles a word (fitted to gpu/bandwidth's vramToCpu;
+                // writes take 1).
+                let words = if n == dma::GPU && !c.to_device() { (bs as u64 * 3).div_ceil(2) } else { bs as u64 };
+                (words + 2 * self.refresh(bs), DMA_BLOCK_CYCLES, ba == 1)
+            }
+            2 => {
+                let addr = c.madr & 0x1F_FFFC;
+                let header = self.ram_word(addr);
+                let words = header >> 24;
+                if c.to_device() {
+                    for i in 0..words {
+                        let w = self.ram_word(addr.wrapping_add(4 * (i + 1)));
+                        self.gpu.gp0(w);
+                    }
+                }
+                let next = header & 0xFF_FFFF;
+                self.dma.ch[n].madr = next;
+                (1 + words as u64 + self.refresh(1 + words), DMA_NODE_CYCLES, next & 0x80_0000 != 0)
+            }
+            _ => {
+                let left = count(c.bcr & 0xFFFF);
+                let window = 1u32 << (c.chcr >> 16 & 7);
+                let k = window.min(left);
+                self.dma_words(n, k);
+                self.dma.ch[n].bcr = (c.bcr & 0xFFFF_0000) | ((left - k) & 0xFFFF);
+                // The CPU window (1 << N cycles) runs at most 32 cycles per word of the DMA
+                // window: fitted to dma/chopping (DMA window 1 with CPU windows 32, 64 and 128
+                // all take 39-40 cycles a word on hardware).
+                let cpu = (1u64 << (c.chcr >> 20 & 7)).min(32 * window as u64);
+                (k as u64 * Self::word_cycles(n) + DMA_WINDOW_CYCLES + self.refresh(k), cpu, k == left)
+            }
+        };
+        self.dma_bus_until = t + bus;
+        self.gpu_settle(t);
+        self.dma_finishing = last;
+        self.dma_gap = if last { 0 } else { gap };
+        self.dma_step_at = self.dma_bus_until + self.dma_gap;
+    }
+
+    /// Turns the GPU's drawing since the last call into busy time from cycle `t`.
+    fn gpu_settle(&mut self, t: u64) {
+        if self.gpu.draw_cost >= 1000 {
+            let c = self.gpu.draw_cost / 1000;
+            self.gpu.draw_cost %= 1000;
+            self.gpu_busy_until = self.gpu_busy_until.max(t) + c;
+        }
+    }
+
+    /// GPUSTAT: while the GPU draws, not ready for a command (bit 26) nor a DMA block (bit 28,
+    /// and DMA direction 2's request, bit 25).
+    fn gpu_status(&self) -> u32 {
+        let mut s = self.gpu.status();
+        if self.now < self.gpu_busy_until {
+            s &= !(1 << 26 | 1 << 28);
+            if s >> 29 & 3 == 2 {
+                s &= !(1 << 25);
+            }
+        }
+        s
+    }
+
+    /// The DRAM refresh cycles `words` more words of the stepped transfer cost.
+    fn refresh(&mut self, words: u32) -> u64 {
+        self.dma_refresh += words;
+        let r = self.dma_refresh / 16;
+        self.dma_refresh %= 16;
+        r as u64
+    }
+
+    /// Cycles a word of channel `n` takes on the bus (psx-spx "DMA Transfer Rates").
+    fn word_cycles(n: usize) -> u64 {
+        match n {
+            dma::CDROM => 40,
+            dma::SPU => 4,
+            dma::PIO => 20,
+            _ => 1,
+        }
+    }
+
+    /// Moves `k` words of channel `n` at MADR, and steps MADR.
+    fn dma_words(&mut self, n: usize, k: u32) {
+        let c = self.dma.ch[n];
+        let mut addr = c.madr;
+        for _ in 0..k {
+            if c.to_device() {
+                let w = self.ram_word(addr);
+                match n {
+                    dma::GPU => self.gpu.gp0(w),
+                    dma::SPU => self.spu.dma_write(w, &mut self.irq),
+                    dma::MDEC_IN => self.mdec.write(w),
+                    _ => {}
+                }
+            } else {
+                let w = match n {
+                    dma::GPU => self.gpu.read(),
+                    dma::CDROM => self.cdrom.dma_word(),
+                    dma::SPU => self.spu.dma_read(&mut self.irq),
+                    dma::MDEC_OUT => self.mdec.read_dma(),
+                    _ => 0,
+                };
+                self.set_ram_word(addr, w);
+            }
+            addr = addr.wrapping_add(c.step()) & 0xFF_FFFF;
+        }
+        self.dma.ch[n].madr = addr;
     }
 
     fn spu_block_cycles(bcr: u32) -> u64 {
@@ -609,14 +929,18 @@ const OPEN_BUS: u32 = 0xFFFF_FFFF;
 
 impl Bus for System {
     fn fetch(&mut self, addr: u32) -> Result<u32, BusError> {
+        if addr >> 29 == 5 {
+            let t = self.wq.flushed_at(self.now);
+            self.wait_until(t);
+        }
         match region(addr) {
             Region::Ram(o) => {
-                self.advance(4);
+                self.bus_access(4);
                 let o = o as usize & !3;
                 Ok(u32::from_le_bytes(self.mem.ram[o..o + 4].try_into().unwrap()))
             }
             Region::Bios(o) => {
-                self.advance(22);
+                self.bus_access(22);
                 let o = o as usize & !3;
                 Ok(u32::from_le_bytes(self.mem.bios[o..o + 4].try_into().unwrap()))
             }
@@ -627,7 +951,7 @@ impl Bus for System {
                 if (0x1F80_1070..=0x1F80_107F).contains(&p) || (0x1F80_1820..=0x1F80_182F).contains(&p) {
                     return Err(BusError);
                 }
-                self.advance(4);
+                self.bus_access(4);
                 Ok(self.io_read(p & !3))
             }
             _ => Err(BusError),
@@ -640,9 +964,11 @@ impl Bus for System {
             Size::Half => 0xFFFF,
             Size::Word => 0xFFFF_FFFF,
         };
+        self.wq_before_read(addr);
         match region(addr) {
+            // RAM: 5 cycles a load, any width (ps1-tests cpu/access-time: 5.21/5.3/5.14).
             Region::Ram(o) => {
-                self.advance(6);
+                self.bus_access(4);
                 let o = o as usize;
                 let mut b = [0u8; 4];
                 b[..size as usize].copy_from_slice(&self.mem.ram[o..o + size as usize]);
@@ -655,7 +981,7 @@ impl Bus for System {
                 Ok(u32::from_le_bytes(b))
             }
             Region::Bios(o) => {
-                self.advance(26);
+                self.bus_access(self.dev_read_cycles(4, size));
                 let o = o as usize;
                 let mut b = [0u8; 4];
                 b[..size as usize].copy_from_slice(&self.mem.bios[o..(o + size as usize).min(BIOS_SIZE)]);
@@ -666,18 +992,25 @@ impl Bus for System {
             // (psx-spx "Memory Control"; cpu/io-access-bitwidth). The registers have read side
             // effects (FIFOs), so a halfword read of RDDATA takes two bytes.
             Region::Other(p @ 0x1F80_1800..=0x1F80_1803) => {
-                self.advance(if size == Size::Word { 4 } else { 8 });
+                self.bus_access(self.dev_read_cycles(6, size));
                 let v = self.cd_units(p, size, None);
                 self.reschedule();
                 Ok(v)
             }
+            // The SPU and the unknown region after it (DEV4), then the internal registers:
+            // 3 cycles a load (cpu/access-time: 2.9-3.8).
             Region::Other(p @ 0x1F80_1000..=0x1F80_1FFF) => {
-                self.advance(4);
+                self.bus_access(if p >= 0x1F80_1C00 { self.dev_read_cycles(5, size) } else { 2 });
                 let w = self.io_read(p & !3);
                 Ok((w >> ((p & 3) * 8)) & mask)
             }
-            Region::Other(0x1F00_0000..=0x1F7F_FFFF | 0x1F80_2000..=0x1F80_3FFF | 0x1FA0_0000..=0x1FBF_FFFF) => {
-                self.advance(6);
+            Region::Other(p @ (0x1F00_0000..=0x1F7F_FFFF | 0x1F80_2000..=0x1F80_3FFF | 0x1FA0_0000..=0x1FBF_FFFF)) => {
+                let dev = match p {
+                    0x1F00_0000..=0x1F7F_FFFF => 2,
+                    0x1FA0_0000..=0x1FBF_FFFF => 3,
+                    _ => 7,
+                };
+                self.bus_access(self.dev_read_cycles(dev, size));
                 Ok(OPEN_BUS & mask)
             }
             _ => Err(BusError),
@@ -685,6 +1018,20 @@ impl Bus for System {
     }
 
     fn write(&mut self, addr: u32, value: u32, size: Size) -> Result<(), BusError> {
+        let cycles = match region(addr) {
+            Region::Ram(_) => RAM_WRITE_CYCLES,
+            Region::Bios(_) => self.dev_write_cycles(4, size),
+            Region::Other(0x1F80_1800..=0x1F80_1803) => self.dev_write_cycles(6, size),
+            Region::Other(0x1F80_1C00..=0x1F80_1FFF) => self.dev_write_cycles(5, size),
+            Region::Other(0x1F80_1000..=0x1F80_1BFF) => IO_WRITE_CYCLES,
+            Region::Other(0x1F00_0000..=0x1F7F_FFFF) => self.dev_write_cycles(2, size),
+            Region::Other(0x1FA0_0000..=0x1FBF_FFFF) => self.dev_write_cycles(3, size),
+            Region::Other(0x1F80_2000..=0x1F80_3FFF) => self.dev_write_cycles(7, size),
+            _ => 0,
+        };
+        if cycles != 0 {
+            self.wq_store(addr, cycles);
+        }
         match region(addr) {
             Region::Ram(o) => {
                 let o = o as usize;
