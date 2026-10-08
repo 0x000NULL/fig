@@ -19,6 +19,8 @@ pub mod cop0;
 pub mod disasm;
 pub mod gte;
 pub mod icache;
+#[cfg(test)]
+mod tests;
 
 use cop0::{Cop0, Exc};
 use gte::Gte;
