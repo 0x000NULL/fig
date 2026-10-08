@@ -47,14 +47,14 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 ", TEST_COUNT)` after "Failed tests", a line its psx.log lacks, so the log predates the build. Exactly one extra line, "Total tests: 1150", asserted at 1 |
 | ps1-tests gte-fuzz | PASS (M4) | START (fuzz valid commands, seed C0FFEEh, 50 samples): all 150,625 lines of its shipped `gte_valid_0xc0ffee_50.log` exact, in order. The README says the program "can be used to verify against real console" but does not state the log was recorded on hardware; if it came from an emulator it is a consistency check, not ground truth, and test-all and psx-spx win on any conflict |
 | ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
-| ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below) **ruling pending**: its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
+| ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
 | ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing |
 | ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
 | ps1-tests timers | M7 | runs every mode; System-clock delays read 1015 for hardware's 1011 (instruction timing), frame delays 107,329 for about 112,500, dot-clock 111,193 for 112,030 |
 
 **Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
-2026-10-07; spu/memory-transfer proposed the same day, two named extras). The whole psx.log must appear in the TTY as an in-order subsequence;
+2026-10-07; spu/memory-transfer ruled the same day: its two SyncMode0 tests, count 2). The whole psx.log must appear in the TTY as an in-order subsequence;
 the only other lines allowed between its first and last line are the named extras, each once,
 with the count asserted (otc-test: the two named tests reporting pass, 2; gte/test-all: "Total
 tests: 1150", 1). Any other extra line, or a FAIL anywhere, fails.
@@ -172,7 +172,7 @@ open, Fig chooses (not verified on hardware):
   diagram puts them in one main mixer); ATTR bit 14 (mute) silences voices and reverb, not CD
   audio ("Don't care for CD Audio"). The vIIR = -8000h negation bug is not modelled.
 - **Zigzag.** psx-spx's tables pass DC at about 0.906 (73E5h-741Dh of 8000h), so XA comes out
-  that much quieter than CD-DA at the same volume; Fig keeps the tables as published. Its
+  that much quieter than CD-DA at the same volume; Fig's choice: the tables as published (2026-10-07; revisit if the listening pass finds XA quiet). Its
   formula divides each product by 8000h; Fig divides the sum once (psx-spx calls its own
   formula "nearly correct"). 18900 Hz XA feeds each sample to the 37800 Hz resampler twice
   (psx-spx says only that the hardware's 18900 Hz zigzag is "lower-pitch").

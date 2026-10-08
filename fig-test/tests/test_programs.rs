@@ -74,7 +74,7 @@ fn dma_otc_test() {
 }
 
 /// spu/memory-transfer's psx.log predates build-158's binary, which runs two more tests (COMPAT;
-/// stale-log rule, proposed 2026-10-07).
+/// stale-log rule, ruled 2026-10-07).
 #[test]
 fn spu_memory_transfer() {
     let extra = ["pass - testDMAWriteToRamSyncMode0", "pass - testDMAReadToRamSyncMode0"];

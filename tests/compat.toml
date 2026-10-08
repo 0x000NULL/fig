@@ -1,3 +1,5 @@
+# M6 (2026-10-07): sotn, sotn-save, crash and spyro re-pinned after the SPU moved their timing
+# (old/new sheets reviewed: the same scenes a few frames on).
 # Commercial-title checkpoints, run by fig-test/tests/compat.rs from FIG_ROMS (read only;
 # skipped when unset). Every file of a disc is sha1-checked against FIG_ROMS/MANIFEST first.
 # `boot` pins what direct boot loads (SYSTEM.CNF's boot file and the entry PC, from M0).
@@ -12,10 +14,10 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 # The Konami logo movie (LOGO15XA.STR, MDEC; M5, reviewed 2026-10-07) and the title screen with
 # no input (M3, reviewed 2026-10-07).
 shot = [
-    { frame = 500, name = "logo-rocks", hash = "cd3b00effbd046dc" },
-    { frame = 700, name = "logo-letters", hash = "7dbb787e0c7a6f1f" },
-    { frame = 850, name = "logo-mark", hash = "d79f25fa36d957a5" },
-    { frame = 1200, name = "title", hash = "f6772eb03ee69529" },
+    { frame = 500, name = "logo-rocks", hash = "aa187bfdf1636a38" },
+    { frame = 700, name = "logo-letters", hash = "22bc76dcd8769e53" },
+    { frame = 850, name = "logo-mark", hash = "158763f24d6bf49f" },
+    { frame = 1200, name = "title", hash = "2090726f004edcc8" },
 ]
 
 [[title]]
@@ -27,13 +29,13 @@ boot = { path = "SLUS_000.67;1", pc = "80010dfc" }
 input = "sotn-save.toml"
 reboot_at = 36600
 shot = [
-    { frame = 10950, name = "prologue-hydro-storm", hash = "5f56fcd9f88e0bb0" },
+    { frame = 10950, name = "prologue-hydro-storm", hash = "91597fd935e0afad" },
     { frame = 22000, name = "alucard-gate", hash = "d3fcbcf84da62cd4" },
-    { frame = 30300, name = "death", hash = "34c0319fa531a7c4" },
-    { frame = 35260, name = "save-room-crystal", hash = "23de7512d40966e4" },
-    { frame = 35500, name = "save-coffin", hash = "91fa6ceb413f7b12" },
-    { frame = 38700, name = "file-select-save", hash = "4e435676a784b6cc" },
-    { frame = 39800, name = "loaded-save-room", hash = "b5c363ce5d3fa6e2" },
+    { frame = 30300, name = "death", hash = "32fae55093046dbb" },
+    { frame = 35260, name = "save-room-crystal", hash = "526e8586c2a97263" },
+    { frame = 35500, name = "save-coffin", hash = "d83ed2101a3b86ea" },
+    { frame = 38700, name = "file-select-save", hash = "e88b91d5d99ae921" },
+    { frame = 39800, name = "loaded-save-room", hash = "0d240647ff364a96" },
 ]
 
 [[title]]
@@ -44,10 +46,10 @@ boot = { path = "SCUS_949.00;1", pc = "8003e018" }
 # 2026-10-07.
 input = "crash-play.toml"
 shot = [
-    { frame = 2900, name = "drop-in", hash = "dc2f546ac7d03f89" },
+    { frame = 2900, name = "drop-in", hash = "9a1018559cbd9023" },
     { frame = 3160, name = "crate-jump", hash = "4d7bd27edd0eef95" },
-    { frame = 3260, name = "spin", hash = "418058333d7399cb" },
-    { frame = 3400, name = "jungle-path", hash = "b7522cb1f23ceaee" },
+    { frame = 3260, name = "spin", hash = "9561d1414c8cdc47" },
+    { frame = 3400, name = "jungle-path", hash = "94faa9780b4a67e6" },
 ]
 
 [[title]]
@@ -58,10 +60,10 @@ boot = { path = "SCUS_942.28;1", pc = "8005b8e0" }
 # Reviewed and pinned 2026-10-07.
 input = "spyro-play.toml"
 shot = [
-    { frame = 5400, name = "artisans", hash = "6fb10090a81b415c" },
-    { frame = 5800, name = "statue", hash = "b4161227cf439fc3" },
-    { frame = 6030, name = "rescued-nestor", hash = "bfe7c6ea5d66efb5" },
-    { frame = 6300, name = "nestor", hash = "34a7acd5fcdaae24" },
+    { frame = 5400, name = "artisans", hash = "bf146a7707439b99" },
+    { frame = 5800, name = "statue", hash = "b944caa79123919f" },
+    { frame = 6030, name = "rescued-nestor", hash = "ee10fc52416b029b" },
+    { frame = 6300, name = "nestor", hash = "c9fa9ca17d9fcc9a" },
 ]
 
 [[title]]
