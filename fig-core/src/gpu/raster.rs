@@ -41,6 +41,12 @@ pub(super) struct Mode {
     pub blend: u32,
     /// Drawing time per pixel, in thousandths of a CPU cycle (`super::draw_cost`).
     pub cost: u64,
+    /// The texture window (GP0(E2h)) as masks, taken once per primitive (no command runs in
+    /// the middle of one): u = (u & u_and) | u_or, the same for v.
+    pub u_and: u32,
+    pub u_or: u32,
+    pub v_and: u32,
+    pub v_or: u32,
 }
 
 /// An 11-bit signed vertex field.
@@ -60,6 +66,8 @@ impl Gpu {
     pub(super) fn mode(&self, c: u32, page: u32, clut: u32, ditherable: bool) -> Mode {
         let textured = c & (1 << 26) != 0;
         let raw = textured && c & (1 << 24) != 0;
+        let w = self.tex_window;
+        let (mx, my, ox, oy) = (w & 0x1F, (w >> 5) & 0x1F, (w >> 10) & 0x1F, (w >> 15) & 0x1F);
         Mode {
             textured,
             raw,
@@ -72,6 +80,10 @@ impl Gpu {
             clut_y: ((clut >> 6) & 0x1FF) as i32,
             blend: (page >> 5) & 3,
             cost: super::draw_cost(textured, ((page >> 7) & 3).min(2), c & (1 << 25) != 0),
+            u_and: 0xFF & !(mx * 8),
+            u_or: (ox & mx) * 8,
+            v_and: 0xFF & !(my * 8),
+            v_or: (oy & my) * 8,
         }
     }
 
@@ -83,10 +95,8 @@ impl Gpu {
     /// The texel at texture coordinate (u, v) (0-255, before the texture window).
     #[inline]
     fn texel(&self, m: &Mode, u: i32, v: i32) -> u16 {
-        let w = self.tex_window;
-        let (mx, my, ox, oy) = (w & 0x1F, (w >> 5) & 0x1F, (w >> 10) & 0x1F, (w >> 15) & 0x1F);
-        let u = ((u as u32 & 0xFF) & !(mx * 8)) | ((ox & mx) * 8);
-        let v = ((v as u32 & 0xFF) & !(my * 8)) | ((oy & my) * 8);
+        let u = (u as u32 & m.u_and) | m.u_or;
+        let v = (v as u32 & m.v_and) | m.v_or;
         let row = (m.page_y as usize + v as usize) % VRAM_H * VRAM_W;
         let px = |x: u32| self.vram[row + (m.page_x as usize + x as usize) % VRAM_W];
         let clut = |i: u32| self.clut_cache[i as usize];
@@ -131,6 +141,8 @@ impl Gpu {
         if self.mask_check && back & 0x8000 != 0 {
             return;
         }
+        // The dither offset, once a pixel (0 without dithering: then `finish` only saturates).
+        let d = if m.dither { DITHER[(y & 3) as usize][(x & 3) as usize] } else { 0 };
         let (mut c, semi, mask) = if m.textured {
             let t = self.texel(m, uv.0, uv.1);
             if t == 0 {
@@ -140,12 +152,12 @@ impl Gpu {
                 [(t & 31) as i32, ((t >> 5) & 31) as i32, ((t >> 10) & 31) as i32]
             } else {
                 // Modulation: texel (5-bit) x colour (8-bit) / 128, here kept as 8-bit (/16).
-                let ch = |s: u16, k: i32| self.finish(((s & 31) as i32 * k) >> 4, m.dither, x, y);
+                let ch = |s: u16, k: i32| finish(((s & 31) as i32 * k) >> 4, d);
                 [ch(t, rgb[0]), ch(t >> 5, rgb[1]), ch(t >> 10, rgb[2])]
             };
             (c, m.semi && t & 0x8000 != 0, t & 0x8000 != 0)
         } else {
-            let ch = |k: i32| self.finish(k, m.dither, x, y);
+            let ch = |k: i32| finish(k, d);
             ([ch(rgb[0]), ch(rgb[1]), ch(rgb[2])], m.semi, false)
         };
         if semi {
@@ -162,13 +174,6 @@ impl Gpu {
         self.vram[i] = c[0] as u16 | (c[1] as u16) << 5 | (c[2] as u16) << 10 | ((self.mask_set || mask) as u16) << 15;
     }
 
-    /// An 8-bit channel to 5 bits: dithered (psx-spx offsets, saturated) or with its LSBs
-    /// stripped, saturating at 31.
-    #[inline]
-    fn finish(&self, c8: i32, dither: bool, x: i32, y: i32) -> i32 {
-        let c8 = if dither { (c8 + DITHER[(y & 3) as usize][(x & 3) as usize]).clamp(0, 255) } else { c8.clamp(0, 255) };
-        c8 >> 3
-    }
 
     // ---- polygons --------------------------------------------------------------------------
 
@@ -449,6 +454,13 @@ impl Gradients {
         let (px, py) = ((x - self.bx) as i64, (y - self.by) as i64);
         std::array::from_fn(|k| self.base[k] + self.dx[k] * px + self.dy[k] * py)
     }
+}
+
+/// An 8-bit channel to 5 bits: `d` is the pixel's dither offset (psx-spx's, or 0 without
+/// dithering), the sum saturated to 0-255, then the LSBs stripped.
+#[inline]
+fn finish(c8: i32, d: i32) -> i32 {
+    (c8 + d).clamp(0, 255) >> 3
 }
 
 /// floor(n / d) for d > 0.
