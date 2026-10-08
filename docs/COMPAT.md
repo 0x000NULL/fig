@@ -161,6 +161,14 @@ All sha1-checked against `FIG_ROMS/MANIFEST`; the boot file and entry PC are pin
 | Metal Gear Solid (USA) v1.1, discs 1-2 | `slus_005.94;1` / `slus_007.76;1` | 8009B9B0h | 801FFFF0h | lower-case BOOT path (names compare case-insensitively) |
 | Tekken 3 (USA) | `TEKKEN3\SLUS_004.02;1` | 80079C70h | 801FFFF0h | boot file in a subdirectory; 3 files (data + 2 CD-DA) |
 
+## CD-ROM: read errors (M5)
+
+A sector the image cannot read (an `FbFile` read failing, a truncated bin) stops the read and
+fires the error cause: INT5 with stat | 04h (SeekError) and error byte 04h
+(`cdrom::tests::an_unreadable_sector_is_a_read_error`). psx-spx lists read errors under INT5
+but says "Unknown which responses are sent in case of read errors?"; the bytes are its one
+documented second-response error. **Unverified on hardware.**
+
 ## CD-ROM: GetID's region (M5)
 
 GetID reports "SCEx" with the licence sector's region (psx-spx "CDROM Disk Format": line 2 at

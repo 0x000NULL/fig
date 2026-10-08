@@ -261,19 +261,28 @@ an error); `set_disc` holds the lid open 60 frames, then GetStat shows the new d
 `set_disc` during the hold replaces the waiting disc; after a count-0 open it closes at once; a
 replaced or refused disc's ctxs see no further reads; `set_disc` on an EXE core; PAL info and
 display stay fixed, and a cross-region `set_disc` is refused; a card write before the first frame
-leaves FLAG bit 3 clear; `disc_id` round trip, with truncation and the NUL for small caps; cards: sizes, 131072-only writes, dirty and read, insert/pull, card 2;
+signals no swap (the card's power-on FLAG); `disc_id` round trip, with truncation and the NUL for
+small caps; cards: sizes, 131072-only writes, dirty and read, insert/pull, card 2;
 states: round trip (save at 60, run 60, load, run 60, same hash), another disc's state refused,
 cards untouched by a load and flagged as new when they differ, host inputs after a load; NULL
-safety on every new call. The golden: an own EXE after 60 frames, FNV-1a 64 of its frame, pinned
-with the contact sheet when implemented.
+safety on every new call.
+
+**The golden** (reviewed 2026-10-07): Fig's own `tests/roms/bin/hello.exe`
+(MIT; shipped as the release asset `hello.exe`) through `fb_fig_create`, then 60 `run_frame`
+calls with no input. The frame is 320 x 240, and the FNV-1a 64 (offset basis cbf29ce484222325,
+prime 100000001b3) of its 320 x 240 x 4 framebuffer bytes is **`be9af558b854715b`**: the same
+picture as the reviewed hello screen golden in `tests/golden.toml`, hashed the ABI's way. The
+test disc boots the same EXE to the same picture.
 
 ## The test disc for the app CIs
 
-Fig will ship a small, freely licensed test disc so both app CIs can test the `FbFile`
-trampoline through `create_disc`. It is a cue plus two bins of a few MB, built by fig-core's
-`testdisc` builder around one of Fig's own MIT test EXEs (`tests/roms`), and comes with the EXE
-golden (FNV-1a 64 after 60 frames). Both go into `release.yml`'s asset list, Pear-style, once
-they exist (with fig-ffi, M5).
+A small, freely licensed test disc lets both app CIs test the `FbFile` trampoline through
+`create_disc`. `fig-make-test-disc` (fig-test) builds it deterministically from `hello.exe`:
+`fig-test-disc.cue`, `fig-test-disc.track1.bin` (MODE2/2352: ISO9660 with SYSTEM.CNF and
+HELLO.EXE), `fig-test-disc.track2.bin` (audio: 5 s of a 441 Hz tone) and
+`fig-test-disc.NOTICE.txt` (no spaces in the names: GitHub rewrites them in release assets).
+`fig-test/tests/test_disc.rs` pins every file's hash and boots it to hello's golden. Every
+`v*` release carries the four files and `hello.exe`, each with a `.sha256` (`release.yml`).
 
 ## Agreed points (IOS and Android, 2026-10-07)
 
@@ -288,3 +297,27 @@ they exist (with fig-ffi, M5).
    and the app's Analog button turns it on), port 1 empty.
 4. **The fixed 60-frame lid-open hold** in `set_disc`, with no separate lid call.
 5. **Rumble** in the generic shape the v1.2 doc asked for; the apps wire it later.
+
+## Implementation notes (fig-ffi, M5)
+
+Choices the doc leaves open, as implemented and tested in `fig-ffi/tests/abi.rs` (agreed
+2026-10-07):
+- `disc_id` is the boot file's name without directories and without `;1`, upper-cased (e.g.
+  `SCUS_941.63`). A core created from an EXE reports `""`.
+- A state from a core created from an EXE records the EXE's hash as its identity: another EXE's
+  state is `FB_ERR_STATE`.
+- `audio_read` paces by emulated cycles (48000 frames per 33868800 CPU cycles), not by frames
+  times the frame rate: 60 frames from power-on give 48,117 frames of audio.
+- A failed read (§4) stops the drive's read and fires its error cause: INT5 with stat bit 2
+  (SeekError) and error byte 04h. psx-spx lists read errors under INT5 but says "Unknown which
+  responses are sent in case of read errors?", so the two bytes are its one documented
+  second-response error. Unverified on hardware (COMPAT).
+- Follow-ups, not ABI changes: own test EXEs that echo the pad's bytes and switch display modes
+  (today those tests drive the machine directly).
+
+## History
+
+- 2026-10-07: frozen (IOS and Android agreed).
+- 2026-10-07: wording only, no ABI change: the test list's "a card write before
+  the first frame leaves FLAG bit 3 clear" now reads "signals no swap (the card's power-on
+  FLAG)", as §5 says; the golden, the test disc's file names and the implementation notes added.

@@ -353,7 +353,22 @@ impl Cdrom {
         self.pos += 1;
         let Some(d) = self.disc.as_mut() else { return };
         let mut raw = [0u8; disc::SECTOR];
-        let Ok(kind) = d.read_raw(lba, &mut raw) else { return };
+        let kind = match d.read_raw(lba, &mut raw) {
+            Ok(kind) => kind,
+            Err(disc::DiscError::Io(_)) => {
+                // An unreadable sector (an image file that fails to read, as a scratched disc):
+                // the read stops and the error cause fires (psx-spx: INT5 is "Command error,
+                // read error, ..."). psx-spx says "Unknown which responses are sent in case of
+                // read errors?", so the bytes are its one documented second-response error:
+                // stat with bit 2 (SeekError) and error byte 04h. Unverified (COMPAT).
+                self.activity = Activity::Idle;
+                self.sector_at = u64::MAX;
+                let s = self.stat() | 0x04;
+                self.post(ERROR, &[s, 0x04], irq);
+                return;
+            }
+            Err(_) => return,
+        };
         if kind == TrackKind::Audio {
             if self.mode & 1 == 0 {
                 return;
@@ -936,5 +951,28 @@ mod tests {
         assert_eq!(send(&mut c, &mut irq, &mut now, 0x09, &[]).1, vec![0x22]);
         let (cause, r) = wait(&mut c, &mut irq, &mut now);
         assert_eq!((cause, r), (COMPLETE, vec![0x02]), "paused: reading bit off");
+    }
+
+    /// An image whose reads fail, as a scratched disc.
+    struct Unreadable;
+
+    impl disc::SectorSource for Unreadable {
+        fn read_at(&mut self, _: usize, _: u64, _: &mut [u8]) -> Result<(), disc::DiscError> {
+            Err(disc::DiscError::Io("scratched".into()))
+        }
+    }
+
+    #[test]
+    fn an_unreadable_sector_is_a_read_error() {
+        let (mut c, mut irq) = cd();
+        let tracks = c.disc.take().unwrap().tracks;
+        c.disc = Some(disc::Disc::new(tracks, Box::new(Unreadable)));
+        let mut now = 0;
+        send(&mut c, &mut irq, &mut now, 0x02, &[0x00, 0x02, 0x16]);
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x06, &[]).0, ACKNOWLEDGE);
+        let (cause, r) = wait(&mut c, &mut irq, &mut now);
+        assert_eq!(cause, ERROR, "INT5, not data ready");
+        assert_eq!(r, vec![0x06, 0x04], "stat: motor + SeekError; error byte 04h");
+        assert_eq!(send(&mut c, &mut irq, &mut now, 0x01, &[]).1, vec![0x02], "the read stopped");
     }
 }

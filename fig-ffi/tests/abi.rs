@@ -189,16 +189,20 @@ fn garbage_and_null_images_are_refused() {
     assert_eq!(st, FbStatus::ErrArg);
 }
 
-/// The golden: hello.exe after 60 frames; printed for review, not pinned.
+/// The golden (docs/ffi-v1.3.md, reviewed 2026-10-07): hello.exe after 60 frames, 320x240,
+/// FNV-1a 64 of the framebuffer bytes.
+const GOLDEN: u64 = 0xbe9a_f558_b854_715b;
+
 #[test]
-fn hello_runs_and_its_frame_is_opaque() {
+fn hello_runs_to_the_golden() {
     let core = exe_core(&hello());
     run(core, 60);
     let (w, h, px) = frame(core);
     assert_eq!((w, h), fig_ffi::machine(unsafe { &*core }).display_size());
     assert!(px.chunks(4).all(|p| p[3] == 255), "A = 255");
     assert!(px.chunks(4).any(|p| p[..3] != px[..3]), "not one colour");
-    println!("golden: hello.exe after 60 frames: {w}x{h}, FNV-1a 64 {:016x}", fnv1a(&px));
+    assert_eq!((w, h), (320, 240));
+    assert_eq!(fnv1a(&px), GOLDEN, "hello.exe after 60 frames");
     unsafe { fb_fig_destroy(core) };
 }
 
@@ -401,6 +405,45 @@ fn read_errors_mid_run_do_not_panic() {
     fig_ffi::machine_mut(unsafe { &mut *core }).sys.cdrom.disc.as_mut().unwrap().read_raw(160, &mut [0; 2352]).unwrap_err();
     run(core, 60);
     assert_eq!(unsafe { fb_fig_run_frame(core) }, FbStatus::Ok, "not poisoned");
+    // docs/ffi-v1.3.md §4: the failed read is a read error to the game. Drive the drive's ports
+    // directly (Setloc 00:02:16, ReadN) and read its interrupt cause: INT5, SeekError, 04h.
+    let sys = &mut fig_ffi::machine_mut(unsafe { &mut *core }).sys;
+    let cmd = |sys: &mut fig_core::system::System, op: u8, params: &[u8]| {
+        sys.cdrom.write8(0, 1, sys.now, &mut sys.irq);
+        sys.cdrom.write8(3, 0x1F, sys.now, &mut sys.irq); // acknowledge everything
+        sys.cdrom.write8(0, 0, sys.now, &mut sys.irq);
+        for &p in params {
+            sys.cdrom.write8(2, p, sys.now, &mut sys.irq);
+        }
+        sys.cdrom.write8(1, op, sys.now, &mut sys.irq);
+    };
+    let mut cause = 0;
+    let mut bytes = Vec::new();
+    cmd(sys, 0x02, &[0x00, 0x02, 0x16]);
+    sys.advance(100_000);
+    cmd(sys, 0x06, &[]);
+    for _ in 0..200 {
+        sys.advance(20_000);
+        sys.cdrom.write8(0, 1, sys.now, &mut sys.irq);
+        let c = sys.cdrom.read8(3) & 7;
+        sys.cdrom.write8(0, 0, sys.now, &mut sys.irq);
+        if c == 5 {
+            cause = c;
+            while sys.cdrom.read8(0) & 0x20 != 0 {
+                bytes.push(sys.cdrom.read8(1));
+            }
+            break;
+        }
+        if c != 0 {
+            sys.cdrom.write8(0, 1, sys.now, &mut sys.irq);
+            sys.cdrom.write8(3, 0x1F, sys.now, &mut sys.irq);
+            sys.cdrom.write8(0, 0, sys.now, &mut sys.irq);
+        }
+    }
+    assert_eq!(cause, 5, "the read reports an error cause");
+    assert_eq!(bytes[1], 0x04, "error byte 04h (stat {:02x})", bytes[0]);
+    assert_ne!(bytes[0] & 0x04, 0, "stat SeekError");
+    assert_eq!(unsafe { fb_fig_run_frame(core) }, FbStatus::Ok, "still not poisoned");
     unsafe { fb_fig_destroy(core) };
 }
 
