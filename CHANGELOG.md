@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.1 — unreleased
+
+- PAL games now run at full speed, on the desktop and through fig-ffi for the mobile apps.
+  v0.1.0 ran them at half speed in the apps and at about 60% on the desktop.
+- Metal Gear Solid plays in the dock, through its first codec call.
+- Disc swaps are verified on Final Fantasy VII and Metal Gear Solid: a new game on disc 2 asks
+  for disc 1, and the game goes on from it.
+- Final Fantasy VII plays its first battle.
+- Spyro the Dragon's PAL release (Europe, Australia) plays at 50 Hz.
+
 ## v0.1.0 — 2026-10-08
 
 Fig, a PlayStation emulator written from scratch in Rust from public documentation (psx-spx and
