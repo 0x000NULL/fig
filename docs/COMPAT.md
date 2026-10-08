@@ -49,8 +49,8 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
 | ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
-| ps1-tests dma/chain-looping | M7 | runs; prints its tick counts (13,064 for hardware's 16,040) and the looping list finishes where hardware's does not: DMA list timing. From M6 a looping list stops at the first node Fig can prove repeats (Brent's cycle detection) instead of after 1M nodes: Tekken 3's KO scene builds one (frames 2704-2713 of `tekken3-fight.toml`), which cost 600 ms of host time a frame. On hardware the CPU runs between list nodes while the GPU draws, so the game may mend the list mid-walk; Fig's instant transfer cannot (M7) |
-| ps1-tests dma/chopping | M7 | runs; prints its cycle counts per block size, which follow DMA and bus timing |
+| ps1-tests dma/chain-looping | M7: behaviour matches, timing open | a looping list now runs until the CPU stops it, with the CPU working between nodes: finished = false, irq = false for both looping chains, as on hardware (M6 stopped it with Brent's cycle detection and reported finished). The work under a looping list takes 20,552 cycles (hardware 25,632; with no DMA 16,056 for 16,040). See "DMA timing (M7)" |
+| ps1-tests dma/chopping | M7: mean error 1.0% | all 130 rows within 4% of hardware but two (-9.8%, -11.0%). See "DMA timing (M7)" |
 | ps1-tests timers | M7: recorded on a PAL console | runs every mode. **Its psx.log comes from a PAL console**, so its frame-delay and sync-mode rows are not Fig bugs (see "Access timing (M7)"). System-clock delays read 1013 for hardware's 1011 (M6: 1015) |
 
 **Stale-log rule** (`check_stale_log`, dma/otc-test and gte/test-all, each ruled
@@ -127,6 +127,42 @@ an NTSC console (566,107 cycles, so 107,3xx and 70,759). The dot-clock row (112,
 Fig's 111,194) fits the PAL video clock too. The sync-mode rows depend on each read's phase
 against HBlank on that console, so they are not compared row for row. The clock-independent
 rows: a 1000-cycle delay reads 1013 (hardware 1011; M6 1015), 5000 reads 5013 (5011).
+
+## DMA timing (M7)
+
+Three kinds of transfer now run a unit at a time, in time with the CPU: GPU SyncMode 1 (a
+block per unit), GPU SyncMode 2 (a list node per unit), and SyncMode 0 with chopping on any
+channel (a DMA window per unit). Each unit holds the bus, then leaves a gap. psx-spx "CPU
+Operation during DMA": the CPU runs from the i-cache, the scratchpad and the write queue while
+the DMA has the bus, and its RAM, BIOS and I/O reads wait for a gap they fit in. A read
+longer than the gap after a block or node goes anyway, and the next unit waits for it (a
+looping list never ends, so the CPU must get through). Chopping windows keep their time. The
+other transfers move at once with the CPU held, as before (about 17 cycles per 16 words).
+
+The costs are fitted to dma/chopping (DMA2, 2048 words); psx-spx gives the rules, not the
+numbers:
+- a SyncMode 1 block holds the bus for its words plus 2 cycles per 16 words, then leaves a
+  gap of 10;
+- a chopping window holds it for its words (at the channel's rate) + 6, plus a cycle per 16
+  words, then leaves the CPU window: 1 << N cycles, at most 32 cycles per word of the DMA
+  window (hardware: DMA window 1 with CPU windows 32, 64 and 128 all take 39-40 cycles a
+  word);
+- a list node holds it for its words plus refresh, then leaves a gap of 6.
+
+dma/chopping, Fig against hardware: mean error 1.03% over 130 rows. The outliers are DMA
+window 1 / CPU window 2 (-9.8%) and DMA window 2 / CPU window 1 (-11.0%); in both, hardware
+sits off its own trend.
+
+**Open: the list-node cost.** Under a looping list, chain-looping's CPU work takes 25,632
+cycles on hardware; Fig takes 20,552 with a gap of 6. The result swings with the gap (16,016
+to 20,552 for gaps of 2 to 12), because the loop phase-locks with the 16-cycle pass. The
+hypothesis: the write queue's drains also wait for the DMA on hardware, and Fig's queue drains
+regardless, so each pass loses less. Not pursued further in M7 (one data point).
+
+Tekken 3's KO scene builds such a looping list (frames 2704-2713 of `tekken3-fight.toml`).
+M6 stopped it with Brent's cycle detection. It now runs until the game stops it, at 222 fps for
+the whole fight script. Brent's stop remains only for lists on channels other than the GPU,
+which still move at once.
 
 **Not modelled: SIO1 1F80105Ch's 8080h variant.** psx-spx: the internal register reads "X ROR 8
 eventually ANDed with 1F1Fh and ORed with C0C0h or 8080h (depending on the character length in
