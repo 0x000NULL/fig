@@ -48,6 +48,7 @@ STATUS = {
     "mgs-dock": ("in-game", "the dock, in play after the first codec call"),
     "tekken3": ("in-game", "an Arcade fight to its end: two KOs, then the game-over screen"),
     "tekken3-save": ("menus", "options saved to the memory card, and loaded after a reboot"),
+    "ff9-disc1": ("menus", "a New Game into the opening credits movie"),
 }
 
 

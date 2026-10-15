@@ -218,3 +218,17 @@ shot = [
     { frame = 11560, name = "walk-north", hash = "a33288a589e7837b" },
     { frame = 11760, name = "walk-west", hash = "d3ff9c30093521fe" },
 ]
+
+[[title]]
+name = "ff9-disc1"
+cue = "Final Fantasy IX (USA) (Disc 1) (v1.1)/Final Fantasy IX (USA) (Disc 1) (v1.1).cue"
+boot = { path = "SLUS_012.51;1", pc = "80012b68" }
+# v1.0.1: the title, its menu, and the opening credits movie through NEW GAME
+# (tests/inputs/ff9-opening.toml): the reported MDEC slice tearing (COMPAT, FF9).
+input = "ff9-opening.toml"
+shot = [
+    { frame = 3400, name = "title", hash = "cb6effb8f7c2ae12" },
+    { frame = 3540, name = "menu", hash = "ef0d14278f2552bd" },
+    { frame = 6650, name = "credits-battle-design", hash = "2bbdd4a98ddaa636" },
+    { frame = 6800, name = "credits-battle-program", hash = "294b09b45ff51335" },
+]

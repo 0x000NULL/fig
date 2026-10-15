@@ -689,7 +689,9 @@ not hardware's. A second swap during the hold replaces the waiting disc; with th
 
 ### Final Fantasy IX (USA) (Disc 1) (v1.1)
 
-Not in `tests/compat.toml` (no checkpoints pinned). Disc sha1s in
+Checkpoints (`ff9-disc1`, `tests/inputs/ff9-opening.toml`, reviewed and pinned 2026-10-15): title
+3400, menu 3540, credits-battle-design 6650, credits-battle-program 6800 (the reported scene). Disc
+sha1s in
 `FIG_ROMS/MANIFEST` (2026-10-15); the v1.0 disc is there as a spare.
 - **FMV tearing (fixed in v1.0.1).** Reported: the opening credits movie tore in a
   lower-middle rectangle shifted one slice sideways. From a cold boot with no input the

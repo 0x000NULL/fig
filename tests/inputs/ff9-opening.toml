@@ -1,0 +1,13 @@
+# Final Fantasy IX disc 1 (v1.1), scripted on the pad from a cold boot: the attract movie plays
+# to the title (about frame 3320); its NEW GAME / CONTINUE menu appears at about 3480 with the
+# cursor on CONTINUE, so UP after that, then CROSS, starts the opening credits movie (MDEC; the
+# scene reported torn before v1.0.1, "Battle Design / Battle Program", 6500-7100).
+
+[[step]]
+at = 3560
+buttons = ["UP"]
+frames = 6
+[[step]]
+at = 3660
+buttons = ["CROSS"]
+frames = 6
