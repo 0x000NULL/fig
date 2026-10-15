@@ -345,7 +345,17 @@ is recorded as an estimate inside those bounds, not a measurement. The moved FF7
 bench-m6's FF7 row were re-pinned after the old/new contact sheet was reviewed;
 Tekken 3's intro movie (unpinned) tore the same way and is clean now. Regression test:
 `system::tests::mdec_out_waits_for_the_decode_so_a_slice_upload_is_not_overwritten` (FF7's
-pipeline on two macroblocks; 224 of 256 VRAM pixels torn without the fix).
+pipeline on two macroblocks; 224 of 256 VRAM pixels torn without the fix). Shipped in v1.0.1;
+FF9's credits verified on the disc (Per game, FF9).
+
+**Known divergences (not modelled, on the safe side for movie players):**
+- The input FIFO is unbounded: DMA0 and CPU writes are taken at once, and decoded macroblocks
+  queue (`Mdec::ready`) while the output is unread. On hardware the input FIFO fills and DMA0
+  waits on DREQ0 (step-by-step-log: full after 96, 32, 64, 32 words). A player that times DMA0's
+  completion sees it finish early in Fig. No title is known to depend on it.
+- A macroblock's decode time starts once all of its blocks' data has arrived, not block by
+  block as each block's data lands. This can only make output later than hardware, never
+  earlier.
 
 ## SPU and CD audio (M6)
 
@@ -681,19 +691,20 @@ not hardware's. A second swap during the hold replaces the waiting disc; with th
 
 Not in `tests/compat.toml` (no checkpoints pinned). Disc sha1s in
 `FIG_ROMS/MANIFEST` (2026-10-15); the v1.0 disc is there as a spare.
-- **FMV tearing (fixed on `fmv-tear`, v1.0.1).** Reported: the opening credits movie tore
-  in a lower-middle rectangle shifted one slice sideways. From a cold boot with no input the
-  attract-mode opening plays MDEC movies from about frame 1000 to the title (about 2900). At
-  v1.0.0 it tears at frames 1250, 1475, 2300, 2450 and 2525 in that shape; with the MDEC timing
-  (MDEC timing, above) every frame sampled from 1100 to 2825 is clean. Sheets in
-  `_reports\fig-fmv\fmv-tear-fix\ff9-attract-*.png` (outside the repo).
-- **Open: the title menu ignores the D-pad on the digital pad.** Under fig-test (digital pad,
-  41h) the cursor stays on CONTINUE: DOWN, UP held 12 or 40 frames, and four UP taps (frames
-  3300-3420) all leave it there, while CROSS opens the memory-card screen. FF7 and MGS menus
-  take UP through the same input scripts. The credits were reached in the mobile app, whose
-  pad is the DualShock. Not yet known: whether FF9 reads the D-pad differently at the title
-  (analog mode, the response length) or Fig's digital pad answers it wrongly, and whether the
-  desktop's default pad (DualShock) is affected. To investigate after v1.0.1.
+- **FMV tearing (fixed in v1.0.1).** Reported: the opening credits movie tore in a
+  lower-middle rectangle shifted one slice sideways. From a cold boot with no input the
+  attract-mode opening plays MDEC movies from about frame 1000; the title fades in at about
+  3320 and its NEW GAME / CONTINUE menu at about 3480. At v1.0.0 the attract movie tears at
+  frames 1250, 1475, 2300, 2450 and 2525 in that shape. The reported scene (UP at 3560, CROSS at
+  3660 for NEW GAME; "Battle Design / Battle Program", frames 6500-7100) tears in every sampled
+  frame at v1.0.0 and in none at v1.0.1 (MDEC timing, above). Sheets in
+  `_reports\fig-fmv\fmv-tear-fix\ff9-*.png` (outside the repo).
+- **The title's D-pad: not a bug (2026-10-15).** First logged as open: UP and DOWN
+  sent at frames 3200-3440 left the cursor on CONTINUE. Those presses came before the menu
+  appears (about 3480); in the one run where START skipped the movie and the menu was up early,
+  no UP was sent. Traced on SIO0: FF9 drives the pad itself (42h reads, no kernel InitPad), and
+  with UP held its first switch byte reads EFh, as it should. UP after the menu appears moves
+  the cursor to NEW GAME on the digital pad.
 
 ## Disc images: CHD (M8)
 
