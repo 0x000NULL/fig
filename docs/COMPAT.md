@@ -339,8 +339,11 @@ mdec/step-by-step-log (the input FIFO fills while decoded data waits unread). In
 macroblock's output appears `mdec::BLOCK_CYCLES` (256) per block after its data is complete and
 the macroblock before it has been read out; a DMA1 transfer paused on DREQ1 goes on when the
 next one is decoded (`System::wait_mdec_out`). Open: the figure is an estimate. FF7 tears at 25
-cycles a block and is clean from 50; every compat hash is the same from 50 to 600 (FF7, MGS,
-SotN checked); 626 is the most a 320x240 movie at 30 fps allows. Regression test:
+cycles a block and is clean from 50; every checked hash is the same from 50 to 600 (FF7's
+opening shots, MGS, SotN); 626 is the most a 320x240 movie at 30 fps allows. BLOCK_CYCLES = 256
+is recorded as an estimate inside those bounds, not a measurement. The moved FF7 shots (7) and
+bench-m6's FF7 row were re-pinned after the old/new contact sheet was reviewed;
+Tekken 3's intro movie (unpinned) tore the same way and is clean now. Regression test:
 `system::tests::mdec_out_waits_for_the_decode_so_a_slice_upload_is_not_overwritten` (FF7's
 pipeline on two macroblocks; 224 of 256 VRAM pixels torn without the fix).
 

@@ -91,15 +91,16 @@ name = "ff7-disc1"
 cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue"
 boot = { path = "SCUS_941.63;1", pc = "800110c0" }
 # M5: the title, NEW GAME, and the opening FMV to the title card over Midgar
-# (tests/inputs/ff7-opening.toml). Reviewed and pinned 2026-10-07.
+# (tests/inputs/ff7-opening.toml). Reviewed and pinned 2026-10-07; aerith to title-card re-pinned
+# 2026-10-14 after review (the MDEC timing fix: the old shots were torn movie frames).
 input = "ff7-opening.toml"
 shot = [
     { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
-    { frame = 5200, name = "aerith", hash = "6630965752cc0aeb" },
-    { frame = 6000, name = "basket", hash = "ea2d23c75f8f4c3c" },
-    { frame = 6600, name = "loveless-street", hash = "08896b610b4436ed" },
-    { frame = 7200, name = "reactor", hash = "6a51a61457114a32" },
-    { frame = 7800, name = "title-card", hash = "8ad8d2eaee4f9308" },
+    { frame = 5200, name = "aerith", hash = "05f1df4e831c6df0" },
+    { frame = 6000, name = "basket", hash = "6c0a0a9a172e92f0" },
+    { frame = 6600, name = "loveless-street", hash = "e8e1592f618a88f6" },
+    { frame = 7200, name = "reactor", hash = "adbab7685fe6b9aa" },
+    { frame = 7800, name = "title-card", hash = "647ad93389e1218a" },
 ]
 
 [[title]]
@@ -122,14 +123,15 @@ name = "ff7-disc2"
 cue = "Final Fantasy VII (USA) (Disc 2)/Final Fantasy VII (USA) (Disc 2).cue"
 boot = { path = "SCUS_941.64;1", pc = "800110c0" }
 # M7: a NEW GAME on disc 2 asks for disc 1; the swap at the game's own prompt is accepted and the
-# opening movie plays from disc 1 (tests/inputs/ff7-disc2-swap.toml).
+# opening movie plays from disc 1 (tests/inputs/ff7-disc2-swap.toml). The two disc-1 shots
+# re-pinned 2026-10-14 after review (the MDEC timing fix: the old shots were torn).
 input = "ff7-disc2-swap.toml"
 swap = [{ at = 2400, cue = "Final Fantasy VII (USA) (Disc 1)/Final Fantasy VII (USA) (Disc 1).cue" }]
 shot = [
     { frame = 1950, name = "title", hash = "6f62f36c0a9a3af7" },
     { frame = 2390, name = "insert-disc-1", hash = "e8a08858eed24778" },
-    { frame = 3600, name = "disc-1-starfield", hash = "90814681b41769ca" },
-    { frame = 5600, name = "disc-1-aerith", hash = "99defa8cd33f0e2b" },
+    { frame = 3600, name = "disc-1-starfield", hash = "d4e4f60325b31832" },
+    { frame = 5600, name = "disc-1-aerith", hash = "778c21a10d13ca61" },
 ]
 
 [[title]]
