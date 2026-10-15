@@ -1,10 +1,10 @@
 # Changelog
 
-## v1.0.1
+## v1.0.1 — 2026-10-15
 
 - Movies no longer tear. The MDEC (the movie decoder) now takes time to decode, as the
-  hardware does. Before, Final Fantasy VII's and Tekken 3's movies showed columns from the next
-  slice over the current one.
+  hardware does. Before, movies in Final Fantasy VII, Final Fantasy IX, Tekken 3 and other
+  games showed pieces of the next strip of the picture over the current one.
 - **Save states from v1.0.0 won't load.** The machine's state format changed with the decoder's
   timing. The desktop player says a slot is from an older version, and the mobile apps start the
   game fresh from its memory card. Memory-card saves are not affected.
