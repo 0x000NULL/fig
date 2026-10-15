@@ -27,7 +27,7 @@ pub const PIC_H: usize = 192;
 /// fig-core's save-state format. `Psx::save_state` is bincode of the machine with no version
 /// field of its own, so the frontend's slot header carries this number: raise it whenever
 /// fig-core's state layout changes, so older slots are listed as an older version, not loaded.
-pub const STATE_VERSION: u32 = 2;
+pub const STATE_VERSION: u32 = 3;
 
 /// Fig's slot files: `FIG `, [`STATE_VERSION`], a 256x192 BGR555 picture.
 pub const PSX_SLOTS: SlotFormat =
@@ -791,6 +791,15 @@ pub mod tests {
         assert!(PSX_SLOTS.read_meta(&rom, 3).unwrap().broken.unwrap().contains("state format"));
         fs::write(slot_path(&rom, 4), b"nonsense").unwrap();
         assert!(matches!(PSX_SLOTS.load(&mut Machine::new(&mut c), &rom, 4), Err(SlotError::Corrupt(_))));
+    }
+
+    /// fig-core's states carry no version or field tags: a layout change that keeps
+    /// STATE_VERSION would load older slots as garbage. A fresh machine's state length stands in
+    /// for the layout; when it moves, raise STATE_VERSION here and in fig-ffi (its abi.rs twin).
+    #[test]
+    fn state_layout_is_pinned_to_its_version() {
+        let len = fig_core::Psx::new().save_state().len();
+        assert_eq!((STATE_VERSION, len), (3, 4_477_855), "state layout changed: raise STATE_VERSION");
     }
 
     #[test]

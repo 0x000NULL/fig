@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.1
+
+- Movies no longer tear. The MDEC (the movie decoder) now takes time to decode, as the
+  hardware does. Before, Final Fantasy VII's and Tekken 3's movies showed columns from the next
+  slice over the current one.
+- **Save states from v1.0.0 won't load.** The machine's state format changed with the decoder's
+  timing. The desktop player says a slot is from an older version, and the mobile apps start the
+  game fresh from its memory card. Memory-card saves are not affected.
+
 ## v1.0.0 — 2026-10-08
 
 - CHD disc images (`.chd`, as `chdman createcd` makes them) play on the desktop and show in the

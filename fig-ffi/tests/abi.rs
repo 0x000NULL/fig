@@ -742,3 +742,13 @@ fn reset_reboots_the_inserted_disc() {
     assert!(unsafe { fb_fig_audio_read(core, a.as_mut_ptr(), 9600) } > 7000, "time runs");
     unsafe { fb_fig_destroy(core) };
 }
+
+/// fig-core's states are bincode with no version or field tags, so a layout change that keeps
+/// STATE_VERSION makes older states load as garbage instead of being refused (it slipped once:
+/// the MDEC timing fix). A fresh machine's state length stands in for the layout: when it
+/// moves, raise STATE_VERSION here and in fig-frontend's glue.rs, then re-pin both.
+#[test]
+fn state_layout_is_pinned_to_its_version() {
+    let len = fig_core::Psx::new().save_state().len();
+    assert_eq!((STATE_VERSION, len), (3, 4_477_855), "state layout changed: raise STATE_VERSION");
+}
