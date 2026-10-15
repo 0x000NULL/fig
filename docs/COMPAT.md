@@ -291,8 +291,9 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 
 ## MDEC (M5)
 
-`fig-core/src/mdec.rs`, from psx-spx "Macroblock Decoder", decodes functionally (each block as
-its data arrives, a colour macroblock whole after Y4), with DREQ-gated SyncMode 1 on DMA0/DMA1.
+`fig-core/src/mdec.rs`, from psx-spx "Macroblock Decoder", decodes each block as its data
+arrives (a colour macroblock whole after Y4), with DREQ-gated SyncMode 1 on DMA0/DMA1; since
+2026-10-14 the output is timed (MDEC timing, below).
 The decode is not bit-exact: psx-spx says the hardware IDCT "results aren't perfect" next to
 its own formula, and gives the YUV fixed point as "unknown". The rules found are in CLEAN-ROOM.
 The gate (`fig-test/tests/mdec.rs`, ruled 2026-10-07) is the first
@@ -307,7 +308,7 @@ decode improves and never lowered without a ruling, and each test prints its mea
 | ps1-tests mdec/frame 15-bit, PIO build | the same over x < 304; floor `FRAME15_PIO_EXACT_BP` | 64,104 / 72,960 (87.86%). The last 16-pixel stripe is never written: the source waits for "out FIFO not empty" after every word, the last one included, and step-by-step-log shows hardware's FIFO empty there too (status `8604FFFFh`). The shared dump is the DMA build's |
 | ps1-tests mdec/frame 24-bit, DMA build | bytes exact, within 1 and within 3 at least `FRAME24_EXACT_BP`, `_WITHIN1_BP`, `_WITHIN3_BP`; worst at most `FRAME24_WORST` | 68.96%, 95.06%, 99.99%; worst 7 |
 | ps1-tests mdec/frame 24-bit, PIO build | not comparable | its reader logs "Swizzling for colorDepth 24 not implemented" and copies the 8x8 block order as is, so on hardware too its picture is not the dump's |
-| ps1-tests mdec/step-by-step-log | M7: analysed, open | the status register at every step depends on FIFO depths and decode times psx-spx does not give. What the hardware log shows (one 15-bit colour macroblock stream, fed and read by the CPU): the decoder starts only once 32 input words are in (the current-block field stays 4 = Cr until then). The input FIFO reports full after 96, 32, 64 and 32 words in successive input phases, as output backs up. Output comes 32 words a block, and the field steps 15 words into a block, then every 32. The data-out request drops 24 words before the FIFO empties. The log has 10 alternating phases; Fig's FIFOs are unbounded and its decode instant, so it has 2 (all input, then all output). Matching it means fitting the FIFO depths and decode times to this one log. Games feed the MDEC by DMA with the request handshakes, which Fig follows, so it is left open |
+| ps1-tests mdec/step-by-step-log | M7: analysed, open | the status register at every step depends on FIFO depths and decode times psx-spx does not give. What the hardware log shows (one 15-bit colour macroblock stream, fed and read by the CPU): the decoder starts only once 32 input words are in (the current-block field stays 4 = Cr until then). The input FIFO reports full after 96, 32, 64 and 32 words in successive input phases, as output backs up. Output comes 32 words a block, and the field steps 15 words into a block, then every 32. The data-out request drops 24 words before the FIFO empties. The log has 10 alternating phases; Fig's input FIFO is unbounded and its output holds one macroblock (MDEC timing), so it has 2 (all input, then all output). Matching it means fitting the FIFO depths and decode times to this one log. Games feed the MDEC by DMA with the request handshakes, which Fig follows, so it is left open |
 | ps1-tests mdec/movie | runs | no reference |
 
 **The 24-bit fold.** 24-bit pixels are bytes packed into VRAM words, and the dump keeps 15 bits of
@@ -316,6 +317,32 @@ bytes: the low byte's difference as is, and the high byte's 7 bits with the diff
 modulo 128 into -64..63, so a small step across 7Fh/80h counts as that step and not as ±127.
 
 Floors = the measured values at ed0b0ac, confirmed.
+
+### MDEC timing (2026-10-14, FMV tearing)
+
+Reported: movies tore on desktop and mobile in several games (FF9's credits: a lower
+rectangle of the picture from another frame, shifted sideways; ordinary play fine). Traced in
+FF7's opening movie: the player decodes a whole frame with one MDEC(1) and DMA0, then per 16-
+pixel column reads a slice (14 macroblocks, 2,688 words at 24 bits) by DMA1 into **one** RAM
+buffer, uploads it with GP0(A0h) and a SyncMode 1 DMA2, and starts DMA1 for the next column into
+the same buffer about 1,000 cycles later, while DMA2 is still moving it. Fig decoded instantly
+and ran DMA1 at once, so the next slice overwrote the buffer under the upload: the lower part of
+each VRAM column came from a column one or two further on (the "other frame, offset" look), and
+the right edge from the frame before. Pinned before the fix: `ff7-disc1` reactor (7200) shows it
+(the strip at x 304 and the rectangle from y 96).
+
+The fix models what the hardware's order relies on: decoding takes time, and the decoder does
+not run ahead of the reader. psx-spx "MDEC I/O Ports" (DREQ1 is set "when a block is
+available"), "DMA Channels" (SyncMode 1 moves a block per request; the CPU runs between blocks)
+and "DMA Transfer Rates" ("MDEC decompression time is still unknown"); ps1-tests
+mdec/step-by-step-log (the input FIFO fills while decoded data waits unread). In Fig a
+macroblock's output appears `mdec::BLOCK_CYCLES` (256) per block after its data is complete and
+the macroblock before it has been read out; a DMA1 transfer paused on DREQ1 goes on when the
+next one is decoded (`System::wait_mdec_out`). Open: the figure is an estimate. FF7 tears at 25
+cycles a block and is clean from 50; every compat hash is the same from 50 to 600 (FF7, MGS,
+SotN checked); 626 is the most a 320x240 movie at 30 fps allows. Regression test:
+`system::tests::mdec_out_waits_for_the_decode_so_a_slice_upload_is_not_overwritten` (FF7's
+pipeline on two macroblocks; 224 of 256 VRAM pixels torn without the fix).
 
 ## SPU and CD audio (M6)
 

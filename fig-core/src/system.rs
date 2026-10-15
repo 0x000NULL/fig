@@ -66,6 +66,9 @@ pub struct System {
     pub spu: Spu,
     /// When a SyncMode 1 DMA4 transfer moves its next block (u64::MAX: none running).
     spu_dma_at: u64,
+    /// When the MDEC's next macroblock finishes decoding while DMA1 waits for it (u64::MAX:
+    /// none).
+    mdec_out_at: u64,
     /// The transfer run a unit at a time, in time with the CPU (M7): GPU SyncMode 1 blocks and
     /// SyncMode 2 nodes, and SyncMode 0 with chopping. `dma_step_at` is its next unit (or the
     /// end of its last one, when `dma_finishing`).
@@ -122,6 +125,7 @@ impl System {
             sio1: sio::Sio1::default(),
             spu: Spu::new(),
             spu_dma_at: u64::MAX,
+            mdec_out_at: u64::MAX,
             dma_run: None,
             dma_step_at: u64::MAX,
             dma_finishing: false,
@@ -184,6 +188,7 @@ impl System {
             .min(self.sio0.next_event())
             .min(self.spu.next_event())
             .min(self.spu_dma_at)
+            .min(self.mdec_out_at)
     }
 
     fn run_events(&mut self) {
@@ -225,6 +230,10 @@ impl System {
         }
         if self.now >= self.spu_dma_at {
             self.spu_dma_block();
+        }
+        if self.now >= self.mdec_out_at {
+            self.mdec_out_at = u64::MAX;
+            self.try_dma(dma::MDEC_OUT);
         }
         while self.now >= self.dma_step_at {
             self.dma_step();
@@ -408,11 +417,11 @@ impl System {
             0x810..=0x813 => self.gpu.read(),
             0x814..=0x817 => self.gpu_status(),
             0x820..=0x823 => {
-                let v = self.mdec.read();
+                let v = self.mdec.at(self.now).read();
                 self.try_dma(dma::MDEC_IN);
                 v
             }
-            0x824..=0x827 => self.mdec.status(),
+            0x824..=0x827 => self.mdec.at(self.now).status(),
             0xC00..=0xFFF => {
                 self.sync_spu();
                 let o = off - 0xC00;
@@ -477,12 +486,12 @@ impl System {
                 self.gpu_settle(self.now);
             }
             0x820 => {
-                self.mdec.write(word);
+                self.mdec.at(self.now).write(word);
                 self.try_dma(dma::MDEC_IN);
                 self.try_dma(dma::MDEC_OUT);
             }
             0x824 => {
-                self.mdec.control(word);
+                self.mdec.at(self.now).control(word);
                 self.try_dma(dma::MDEC_IN);
                 self.try_dma(dma::MDEC_OUT);
             }
@@ -515,6 +524,29 @@ impl System {
 
     /// Starts channel `n` if it is enabled, busy and allowed to go (immediate transfers).
     fn try_dma(&mut self, n: usize) {
+        if matches!(n, dma::MDEC_IN | dma::MDEC_OUT) {
+            self.mdec.at(self.now);
+            self.start_dma(n);
+            self.wait_mdec_out();
+        } else {
+            self.start_dma(n);
+        }
+    }
+
+    /// A DMA1 transfer paused for output the MDEC is still decoding goes on when the next
+    /// macroblock is done (psx-spx "MDEC I/O Ports": DREQ1 is "set when a block is available").
+    fn wait_mdec_out(&mut self) {
+        let c = self.dma.ch[dma::MDEC_OUT];
+        let waiting = c.busy() && self.dma.enabled(dma::MDEC_OUT) && c.sync_mode() == 1;
+        let at = if waiting { self.mdec.at(self.now).next_dreq1() } else { None };
+        let at = at.unwrap_or(u64::MAX);
+        if at != self.mdec_out_at {
+            self.mdec_out_at = at;
+            self.reschedule();
+        }
+    }
+
+    fn start_dma(&mut self, n: usize) {
         let c = self.dma.ch[n];
         if !c.busy() || !self.dma.enabled(n) {
             return;
@@ -705,7 +737,7 @@ impl System {
                 match n {
                     dma::GPU => self.gpu.gp0(w),
                     dma::SPU => self.spu.dma_write(w, &mut self.irq),
-                    dma::MDEC_IN => self.mdec.write(w),
+                    dma::MDEC_IN => self.mdec.at(self.now).write(w),
                     _ => {}
                 }
             } else {
@@ -713,7 +745,7 @@ impl System {
                     dma::GPU => self.gpu.read(),
                     dma::CDROM => self.cdrom.dma_word(),
                     dma::SPU => self.spu.dma_read(&mut self.irq),
-                    dma::MDEC_OUT => self.mdec.read_dma(),
+                    dma::MDEC_OUT => self.mdec.at(self.now).read_dma(),
                     _ => 0,
                 };
                 self.set_ram_word(addr, w);
@@ -785,6 +817,7 @@ impl System {
         };
         let mut addr = c.madr;
         let mut words = 0;
+        self.mdec.at(self.now);
         while blocks > 0 && self.dreq(n) {
             for _ in 0..bs {
                 if n == dma::MDEC_IN {
@@ -1101,5 +1134,94 @@ impl System {
         if phys == 0x1F80_2023 {
             self.tty.push(v as u8 as char);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn io(s: &mut System, addr: u32, v: u32) {
+        s.write(addr, v, Size::Word).unwrap();
+        s.advance(4);
+    }
+
+    /// Runs until channel `n` is no longer busy (bounded).
+    fn wait_dma(s: &mut System, n: u32) {
+        for _ in 0..10_000 {
+            if s.read(0x1F80_1088 + n * 0x10, Size::Word).unwrap() & (1 << 24) == 0 {
+                return;
+            }
+            s.advance(16);
+        }
+        panic!("DMA{n} never finished");
+    }
+
+    /// A movie player's slice pipeline (FF7's opening, FMV tearing): DMA1 reads a decoded slice
+    /// into a RAM buffer, DMA2 uploads that buffer to VRAM, and DMA1 for the next slice is
+    /// started into the SAME buffer while DMA2 is still moving it. On hardware the next slice
+    /// arrives only as the MDEC decodes it, after the upload is done; with an instant decode the
+    /// second DMA1 overwrote the buffer under DMA2 and the VRAM slice came out half the next
+    /// one (the torn movies).
+    #[test]
+    fn mdec_out_waits_for_the_decode_so_a_slice_upload_is_not_overwritten() {
+        let mut s = System::new();
+        io(&mut s, 0x1F80_10F0, 0x0765_4321 | 0x888); // DMA0-2 enabled
+        io(&mut s, 0x1F80_1824, 0x8000_0000); // MDEC reset
+        io(&mut s, 0x1F80_1824, 0x6000_0000); // DREQ0 and DREQ1 on
+        // A scale matrix with only its first row (0x5A82): a DC-only block decodes flat.
+        io(&mut s, 0x1F80_1820, 3 << 29);
+        for i in 0..32 {
+            io(&mut s, 0x1F80_1820, if i < 4 { 0x5A82_5A82 } else { 0 });
+        }
+        io(&mut s, 0x1F80_1820, 2 << 29 | 1);
+        for _ in 0..32 {
+            io(&mut s, 0x1F80_1820, 0x0101_0101);
+        }
+        // Two 15-bit macroblocks, DC only: Cr, Cb flat 0; Y bright in the first, dark in the
+        // second. Each block is its DC (q 1) and the end code; padded with FE00h to 32 words.
+        let mut hw: Vec<u16> = Vec::new();
+        for y in [0x060u16, 0x3A0] {
+            for b in 0..6 {
+                let dc = if b < 2 { 0 } else { y };
+                hw.extend([1 << 10 | dc, 0xFE00]);
+            }
+        }
+        hw.resize(64, 0xFE00);
+        for (i, w) in hw.chunks(2).enumerate() {
+            s.write(0x1000 + 4 * i as u32, w[0] as u32 | (w[1] as u32) << 16, Size::Word).unwrap();
+        }
+        io(&mut s, 0x1F80_1820, 1 << 29 | 3 << 27 | 32); // decode, 15-bit, 32 words
+        io(&mut s, 0x1F80_1080, 0x1000);
+        io(&mut s, 0x1F80_1084, 0x0001_0020);
+        io(&mut s, 0x1F80_1088, 0x0100_0201);
+        wait_dma(&mut s, 0);
+
+        // Slice 1: one macroblock (128 words) into the buffer at 8000h.
+        let slice = |s: &mut System| {
+            io(s, 0x1F80_1090, 0x8000);
+            io(s, 0x1F80_1094, 0x0004_0020);
+            io(s, 0x1F80_1098, 0x0100_0200);
+        };
+        slice(&mut s);
+        wait_dma(&mut s, 1);
+        let first = s.ram_word(0x8000) as u16;
+        // Its upload: 16x16 at (0,0) by DMA2, 8 blocks of 16 words.
+        io(&mut s, 0x1F80_1814, 0x0400_0002);
+        io(&mut s, 0x1F80_1810, 0xA000_0000);
+        io(&mut s, 0x1F80_1810, 0);
+        io(&mut s, 0x1F80_1810, 0x0010_0010);
+        io(&mut s, 0x1F80_10A0, 0x8000);
+        io(&mut s, 0x1F80_10A4, 0x0008_0010);
+        io(&mut s, 0x1F80_10A8, 0x0100_0201);
+        // The next slice into the same buffer, while the upload runs.
+        slice(&mut s);
+        wait_dma(&mut s, 2);
+        wait_dma(&mut s, 1);
+        let second = s.ram_word(0x8000) as u16;
+        assert_ne!(first, second, "the two macroblocks decode to different colours");
+        let vram: Vec<u16> = (0..16).flat_map(|y| s.gpu.vram[y * 1024..y * 1024 + 16].to_vec()).collect();
+        let torn = vram.iter().filter(|&&p| p != first).count();
+        assert_eq!(torn, 0, "VRAM pixels of the uploaded slice not from slice 1 ({first:04x}; slice 2 is {second:04x})");
     }
 }

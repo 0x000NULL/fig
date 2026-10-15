@@ -2,12 +2,28 @@
 //! 1F801820h, the status and control port at 1F801824h, the RLE + inverse-quantisation decode,
 //! the IDCT through the uploaded scale matrix, YUV to RGB, and the 4/8/15/24-bit outputs.
 //!
-//! Decoding is functional, not timed: each block is decoded as soon as its last halfword
-//! arrives, and a colour macroblock comes out whole once its Y4 block is decoded. Reads by the
-//! CPU (1F801820h) see the hardware's 8x8 block order; DMA1 reads see the macroblock's rows
-//! (psx-spx: "DMA1 ... is doing the re-ordering automatically").
+//! Each block is decoded (its pixels computed) as soon as its last halfword arrives, but the
+//! decoder takes time: a macroblock's output appears (status bit 31, DREQ1, DMA1, reads) only
+//! `BLOCK_CYCLES` per block after its data is complete and the macroblock before it has been
+//! read out. The output holds one macroblock: psx-spx "MDEC I/O Ports" (DREQ1 "gets set when a
+//! block is available") and ps1-tests mdec/step-by-step-log, where the input FIFO fills and the
+//! decoder stops while decoded data waits unread. A colour macroblock comes out whole once its
+//! Y4 block is decoded. Reads by the CPU (1F801820h) see the hardware's 8x8 block order; DMA1
+//! reads see the macroblock's rows (psx-spx: "DMA1 ... is doing the re-ordering automatically").
 
 use std::collections::VecDeque;
+
+/// CPU cycles the MDEC takes to decode one 8x8 block (RLE, IQ, IDCT and, for Y blocks, the
+/// colour conversion). psx-spx "DMA Transfer Rates": "MDEC decompression time is still
+/// unknown". It is not zero: movie players start DMA1 for the next slice into the RAM buffer
+/// that DMA2 is still uploading to VRAM (FF7: one slice buffer, the next DMA1 ~1,000 cycles after
+/// a DMA2 of 2,688 words), so the decode must be slower than the GPU's upload, or the next slice
+/// overwrites the buffer mid-upload and the movie tears (COMPAT "MDEC timing"). Bounds: FF7
+/// tears at 25 and is clean from 50 (every compat hash the same from 50 to 600); a 320x240
+/// movie at 30 fps needs 9,000 macroblocks a second, at most 3,760 cycles a macroblock (626 a
+/// block). 256 is inside both, a colour macroblock in 1,536 cycles: an estimate until the
+/// hardware is measured.
+pub const BLOCK_CYCLES: u64 = 256;
 
 /// The MDEC gate's floors (fig-test/tests/mdec.rs), the first non-exact gate (ruled
 /// 2026-10-07): the decode is measured against the hardware results and must not
@@ -77,16 +93,16 @@ impl Depth {
     fn colour(self) -> bool {
         matches!(self, Depth::Bit24 | Depth::Bit15)
     }
+}
 
-    /// Words of output a macroblock makes: 16x16 pixels in colour, 8x8 in monochrome.
-    fn words(self) -> usize {
-        match self {
-            Depth::Bit4 => 8,
-            Depth::Bit8 => 16,
-            Depth::Bit24 => 192,
-            Depth::Bit15 => 128,
-        }
-    }
+/// A decoded macroblock waiting in the output (see `Mdec::ready`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "savestate", derive(serde::Serialize, serde::Deserialize))]
+struct Macroblock {
+    /// When its last block's data arrived.
+    at: u64,
+    words: usize,
+    blocks: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,12 +145,19 @@ pub struct Mdec {
     /// The macroblock's pixels as R, G, B in 1/1024ths (the fraction kept for the output's
     /// rounding), after the 9-bit clip and the 8-bit saturation.
     rgb: Vec<[i32; 3]>,
-    /// Finished output, in macroblock raster order, a macroblock at a time.
+    /// Decoded output, in macroblock raster order, a macroblock at a time (including macroblocks
+    /// still being decoded: see `ready`).
     out: VecDeque<u32>,
     /// Words already read from the front macroblock of `out` (for the CPU's block order).
     out_pos: usize,
-    /// The front macroblock's size in words.
-    out_words: usize,
+    /// Each macroblock in `out`, in order: when its data was complete, its size in words and
+    /// its blocks (for the decode time).
+    ready: VecDeque<Macroblock>,
+    /// When the decoder last handed over a macroblock (its output was read out): the next one
+    /// decodes from then, as the output holds a single macroblock.
+    freed: u64,
+    /// The time of the latest write or read (`System` passes it with each access).
+    now: u64,
 }
 
 impl Default for Mdec {
@@ -169,8 +192,35 @@ impl Mdec {
             rgb: vec![[0; 3]; 256],
             out: VecDeque::new(),
             out_pos: 0,
-            out_words: 0,
+            ready: VecDeque::new(),
+            freed: 0,
+            now: 0,
         }
+    }
+
+    /// Sets the time for the accesses that follow (CPU cycles since power-on).
+    pub fn at(&mut self, now: u64) -> &mut Mdec {
+        self.now = now;
+        self
+    }
+
+    /// Whether the front macroblock of the output is decoded and readable.
+    fn available(&self) -> bool {
+        self.front_ready().is_some_and(|t| t <= self.now)
+    }
+
+    /// When the front macroblock is decoded: its blocks take `BLOCK_CYCLES` each, from when its
+    /// data is complete or the macroblock before it has been read out, whichever is later.
+    fn front_ready(&self) -> Option<u64> {
+        let m = self.ready.front()?;
+        Some(m.at.max(self.freed) + m.blocks as u64 * BLOCK_CYCLES)
+    }
+
+    /// When DREQ1 is next raised for output that is decoded or decoding (now, if it is up
+    /// already): None while data-out requests are off or no output is coming.
+    pub fn next_dreq1(&self) -> Option<u64> {
+        let t = self.front_ready()?;
+        self.dreq_out.then_some(t.max(self.now))
     }
 
     fn receiving(&self) -> bool {
@@ -179,10 +229,11 @@ impl Mdec {
 
     /// 1F801824h read.
     pub fn status(&self) -> u32 {
-        let mut s = (self.out.is_empty() as u32) << 31;
+        // Busy while a command takes parameters, a block decodes or output waits.
+        let mut s = (!self.available() as u32) << 31;
         s |= ((self.receiving() || !self.out.is_empty()) as u32) << 29;
         s |= (self.dreq_in && self.receiving()) as u32 * (1 << 28);
-        s |= (self.dreq_out && !self.out.is_empty()) as u32 * (1 << 27);
+        s |= (self.dreq_out && self.available()) as u32 * (1 << 27);
         s |= self.flags << 23;
         s |= (self.current_block() as u32) << 16;
         s | self.remaining as u32
@@ -191,8 +242,8 @@ impl Mdec {
     /// Status bits 18-16: the block being read out while there is output, else the block
     /// being decoded.
     fn current_block(&self) -> u8 {
-        if !self.out.is_empty() && self.depth.colour() {
-            (self.out_pos * 4 / self.out_words.max(1)) as u8
+        if let (true, Some(m)) = (self.available() && self.depth.colour(), self.ready.front()) {
+            (self.out_pos * 4 / m.words.max(1)) as u8
         } else if self.depth.colour() {
             self.block
         } else {
@@ -215,6 +266,8 @@ impl Mdec {
             self.input.clear();
             self.out.clear();
             self.out_pos = 0;
+            self.ready.clear();
+            self.freed = self.now;
             self.block = 4;
         }
         self.dreq_in = v & (1 << 30) != 0;
@@ -228,7 +281,7 @@ impl Mdec {
 
     /// Data-out request: output is waiting (and DMA1 is enabled).
     pub fn dreq1(&self) -> bool {
-        self.dreq_out && !self.out.is_empty()
+        self.dreq_out && self.available()
     }
 
     /// 1F801820h write (and DMA0): a command word, or the next parameter.
@@ -487,17 +540,20 @@ impl Mdec {
         }
     }
 
+    /// Queues a finished macroblock, readable once its last block's decode time has passed.
     fn push_words(&mut self, bytes: &[u8]) {
         if self.out.is_empty() {
             self.out_pos = 0;
-            self.out_words = self.depth.words();
         }
+        let blocks = if self.depth.colour() { 6 } else { 1 };
+        self.ready.push_back(Macroblock { at: self.now, words: bytes.len() / 4, blocks });
         self.out.extend(bytes.chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())));
     }
 
     // ---- output ----------------------------------------------------------------------------
 
-    /// Takes the next output word in macroblock raster order (DMA1), or garbage (0) if empty.
+    /// Takes the next output word in macroblock raster order (DMA1), or garbage (0) if no
+    /// decoded output is ready.
     pub fn read_dma(&mut self) -> u32 {
         self.take(|i, _| i)
     }
@@ -523,16 +579,17 @@ impl Mdec {
 
     /// Reads word `map(pos)` of the front macroblock; when the macroblock is used up, drops it.
     fn take(&mut self, map: impl Fn(usize, usize) -> usize) -> u32 {
-        if self.out.is_empty() {
+        if !self.available() {
             return 0;
         }
-        let n = self.out_words.min(self.out.len());
+        let n = self.ready[0].words.min(self.out.len());
         let w = self.out[map(self.out_pos, n).min(n - 1)];
         self.out_pos += 1;
         if self.out_pos >= n {
             self.out.drain(..n);
+            self.ready.pop_front();
+            self.freed = self.now;
             self.out_pos = 0;
-            self.out_words = self.depth.words();
         }
         w
     }
@@ -590,11 +647,44 @@ mod tests {
         // One 8x8 monochrome block, 8-bit unsigned: DC only (q 1), then the end code.
         m.write(1 << 29 | 1 << 27 | 1);
         m.write(0xFE00 << 16 | (1 << 10 | 0x010));
+        assert!(!m.dreq1(), "still decoding");
+        m.at(BLOCK_CYCLES);
         assert!(m.dreq1());
         let words: Vec<u32> = (0..16).map(|_| m.read_dma()).collect();
         let first = words[0] as u8;
         assert!(words.iter().all(|w| w.to_le_bytes().iter().all(|&b| b == first)), "{words:08x?}");
         assert_eq!(first, 0x80 + 2, "DC 16 x qt 1: a flat block 16/8 above mid-grey");
         assert!(m.out.is_empty());
+    }
+
+    /// The decode takes BLOCK_CYCLES a block, and the output holds one macroblock: the next one
+    /// decodes only once the one before it has been read out (step-by-step-log: the decoder
+    /// stops while decoded data waits).
+    #[test]
+    fn output_waits_for_the_decode_and_for_the_reader() {
+        let mut m = ready();
+        m.control(3 << 29);
+        // Two colour macroblocks, 15-bit, every block DC only: 12 blocks of 2 halfwords.
+        m.write(1 << 29 | 3 << 27 | 12);
+        for _ in 0..12 {
+            m.write(0xFE00 << 16 | (1 << 10 | 0x010));
+        }
+        assert_eq!(m.status() >> 31, 1, "nothing readable at once");
+        assert_eq!(m.next_dreq1(), Some(6 * BLOCK_CYCLES));
+        m.at(6 * BLOCK_CYCLES - 1);
+        assert!(!m.dreq1());
+        m.at(6 * BLOCK_CYCLES);
+        assert!(m.dreq1());
+        assert_eq!(m.status() >> 31, 0);
+        // Long after: the second macroblock has not started, as the first is still unread.
+        m.at(100 * BLOCK_CYCLES);
+        for _ in 0..128 {
+            m.read_dma();
+        }
+        assert!(!m.dreq1(), "the second macroblock decodes from the read-out on");
+        assert_eq!(m.next_dreq1(), Some(106 * BLOCK_CYCLES));
+        m.at(106 * BLOCK_CYCLES);
+        assert!(m.dreq1());
+        assert_eq!(m.status() & (1 << 29), 1 << 29, "busy while output waits");
     }
 }
