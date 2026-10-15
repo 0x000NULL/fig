@@ -677,6 +677,24 @@ until a Nop after the door closes (psx-spx "Status code", "Nop"; test
 not hardware's. A second swap during the hold replaces the waiting disc; with the door already open
 (`open_lid`) a swap closes it at once (agreed with IOS for CORE-ABI v1.3).
 
+### Final Fantasy IX (USA) (Disc 1) (v1.1)
+
+Not in `tests/compat.toml` (no checkpoints pinned). Disc sha1s in
+`FIG_ROMS/MANIFEST` (2026-10-15); the v1.0 disc is there as a spare.
+- **FMV tearing (fixed on `fmv-tear`, v1.0.1).** Reported: the opening credits movie tore
+  in a lower-middle rectangle shifted one slice sideways. From a cold boot with no input the
+  attract-mode opening plays MDEC movies from about frame 1000 to the title (about 2900). At
+  v1.0.0 it tears at frames 1250, 1475, 2300, 2450 and 2525 in that shape; with the MDEC timing
+  (MDEC timing, above) every frame sampled from 1100 to 2825 is clean. Sheets in
+  `_reports\fig-fmv\fmv-tear-fix\ff9-attract-*.png` (outside the repo).
+- **Open: the title menu ignores the D-pad on the digital pad.** Under fig-test (digital pad,
+  41h) the cursor stays on CONTINUE: DOWN, UP held 12 or 40 frames, and four UP taps (frames
+  3300-3420) all leave it there, while CROSS opens the memory-card screen. FF7 and MGS menus
+  take UP through the same input scripts. The credits were reached in the mobile app, whose
+  pad is the DualShock. Not yet known: whether FF9 reads the D-pad differently at the title
+  (analog mode, the response length) or Fig's digital pad answers it wrongly, and whether the
+  desktop's default pad (DualShock) is affected. To investigate after v1.0.1.
+
 ## Disc images: CHD (M8)
 
 The desktop reads CHD v5 through the chd crate (CLEAN-ROOM), each track a virtual file behind
