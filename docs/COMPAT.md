@@ -316,7 +316,7 @@ each word, so a high byte's bit 7 (the word's bit 15) is unknown. Each word is c
 bytes: the low byte's difference as is, and the high byte's 7 bits with the difference taken
 modulo 128 into -64..63, so a small step across 7Fh/80h counts as that step and not as ±127.
 
-Floors = the measured values at ed0b0ac, confirmed.
+Floors = the measured values at 13f23c3, confirmed.
 
 ### MDEC timing (2026-10-14, FMV tearing)
 

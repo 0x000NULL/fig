@@ -6,9 +6,9 @@ as frozen in Pear's `docs/ffi-v1.2.md`. Any change from here is a new CORE-ABI r
 agreed the same way. App work starts after Fig desktop v0.1.0 (M6).
 
 **Reviews.**
-- IOS reviewed it against fruit-basket-ios main e249cdf. It agreed all five points, and asked for
+- IOS reviewed it against fruit-basket-ios main 810fc5c. It agreed all five points, and asked for
   a header fix (the 4:3 flag is a constant, not an enum variant) and wording items A-F.
-- Android reviewed it at 36e0c0a. It agreed all five points, confirmed the macro shape fits, and
+- Android reviewed it at 02e12b7. It agreed all five points, confirmed the macro shape fits, and
   asked for two wording items: `read` purity, and what integer scale means.
 
 All of them are folded in below. fig-ffi keeps the v1.1 `FbDisplayFlags` enum unchanged for

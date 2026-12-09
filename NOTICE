@@ -1,0 +1,37 @@
+Fig
+Copyright (c) 2026 Ethan Aldrich
+
+The source code in this repository is licensed under the MIT License (see LICENSE).
+
+Names and marks
+---------------
+The names "Fruit Basket" and "Fig" and the other fruit names of the Fruit Basket emulators,
+their marks and sprites, the application icons, and the artwork in docs/branding/ (and the copies
+of that artwork elsewhere in this repository) are not licensed under the MIT License. You may
+refer to the project by name. A build you distribute from modified source must use a different
+name and icon, and must not suggest that it is the official project.
+
+Fonts
+-----
+The player draws its interface with Archivo, Source Serif 4 and IBM Plex Mono, which come with
+the basket-ui crate (https://github.com/0x000NULL/fruit-basket). They are licensed under the SIL
+Open Font License 1.1; their licence texts are in that repository's basket-ui/assets/fonts/.
+
+BIOS character sets
+-------------------
+fig-core/src/kernel/krom.bin holds glyphs from k14.bdf in X.Org font-misc-misc 1.1.3, built by
+scripts/make-krom.py (sources pinned in scripts/krom-pin.txt). Its licence, verbatim: "Public
+domain font.  Share and enjoy."
+
+Test programs
+-------------
+The test programs in tests/roms/ are Fig's own (MIT). The built EXEs in tests/roms/bin/ (and the
+hello.exe and test-disc release assets made from them) link libpsn00b from PSn00bSDK v0.24
+unmodified; libpsn00b is licensed under the Mozilla Public License 2.0, and its source is
+available from the PSn00bSDK project (https://github.com/Lameguy64/PSn00bSDK).
+
+Test data
+---------
+Third-party test data (JaCzekanski/ps1-tests, SingleStepTests/r3000) is downloaded by
+scripts/fetch-tests.* at pinned versions and is never committed; its sources and licences are
+listed in docs/CLEAN-ROOM.md.

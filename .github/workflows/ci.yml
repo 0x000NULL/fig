@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: cargo test + test programs
+    # GitHub-hosted only: this repository is public and never uses self-hosted runners.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries (ALSA, udev) for the frontend; curl, unzip for the test programs
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev curl unzip
+      - name: Cache the test programs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fig-tests
+          key: fig-tests-${{ hashFiles('scripts/fetch-tests.sh', 'scripts/sst-pin.txt') }}
+      - name: Test programs (ps1-tests build-158, SHA-256 pinned) and the R3000 SingleStepTests
+        run: sh scripts/fetch-tests.sh "$RUNNER_TEMP/fig-tests"
+      - name: cargo test
+        env:
+          FIG_TESTS_DIR: ${{ runner.temp }}/fig-tests
+          FIG_TESTS_REQUIRED: "1"
+        run: cargo test --workspace --locked
+      - name: fig-ffi for iOS (device and simulator)
+        # CORE-ABI: the rlib the Fruit Basket iOS app links must build for both.
+        run: |
+          cargo build --locked -p fig-ffi --target aarch64-apple-ios
+          cargo build --locked -p fig-ffi --target aarch64-apple-ios-sim
+      - name: fig-ffi for Android (check)
+        # Keeps the rlib the Android app links buildable; a check needs no NDK linker.
+        run: cargo check --locked -p fig-ffi --target aarch64-linux-android
