@@ -1,5 +1,13 @@
 # Fig
 
+Fig is a PlayStation (PS1) emulator for Windows, macOS and Linux, part of Fruit Basket: 14 console emulators and one launcher; no BIOS file needed.
+
+<img src="docs/media/hero.gif" alt="Fig running Crash Bandicoot" width="480">
+
+[![Download the Fruit Basket launcher](https://img.shields.io/badge/download-Fruit%20Basket%20launcher-c0392b)](https://projects.ethanaldrich.net/fruit-basket/launcher/)
+
+Or download Fig alone: https://projects.ethanaldrich.net/fruit-basket/fig/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/fig/compat.txt.html
+
 Fruit Basket No. 4: a from-scratch PlayStation emulator in Rust. Discs only, with no BIOS
 ever: Fig direct-boots the disc and high-level emulates the kernel.
 
