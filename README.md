@@ -4,7 +4,7 @@ Fig is a PlayStation (PS1) emulator for Windows, macOS and Linux, part of Fruit 
 
 <img src="docs/media/hero.gif" alt="Fig running Crash Bandicoot" width="480">
 
-[![Download the Fruit Basket launcher](https://img.shields.io/badge/download-Fruit%20Basket%20launcher-c0392b)](https://projects.ethanaldrich.net/fruit-basket/launcher/)
+[![Download the Fruit Basket launcher](https://img.shields.io/badge/download-Fruit%20Basket%20launcher-c0392b)](https://projects.ethanaldrich.net/fruit-basket/launcher/) [![Latest release](https://img.shields.io/github/v/release/0x000NULL/fig?label=release)](https://github.com/0x000NULL/fig/releases/latest) [![GitHub downloads](https://img.shields.io/github/downloads/0x000NULL/fig/total?label=GitHub%20downloads)](https://github.com/0x000NULL/fig/releases) [![License: MIT](https://img.shields.io/github/license/0x000NULL/fig)](LICENSE)
 
 Or download Fig alone: https://projects.ethanaldrich.net/fruit-basket/fig/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/fig/compat.txt.html
 
