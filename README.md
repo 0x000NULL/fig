@@ -8,6 +8,8 @@ Fig is a PlayStation (PS1) emulator for Windows, macOS and Linux, part of Fruit 
 
 Or download Fig alone: https://projects.ethanaldrich.net/fruit-basket/fig/ · Compatibility list: https://projects.ethanaldrich.net/fruit-basket/fig/compat.txt.html
 
+Write-up: [Writing a PlayStation emulator that needs no BIOS](https://ethanaldrich.org/blog/fig-no-bios)
+
 Fruit Basket No. 4: a from-scratch PlayStation emulator in Rust. Discs only, with no BIOS
 ever: Fig direct-boots the disc and high-level emulates the kernel.
 
