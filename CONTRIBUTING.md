@@ -1,44 +1,44 @@
 # Contributing to Fig
 
-Fig is a from-scratch PlayStation emulator in Rust, Fruit Basket No. 4. Its siblings share its
-layout: Pear was the template for the workspace, the test harness, CI and the docs; Pomegranate
-(PS2) has an R3000A as its IOP, also with a high-level-emulated kernel. Fig has a high-level-emulated kernel only and never uses a BIOS; mobile builds go
-through CORE-ABI v1.3 (`docs/ffi-v1.3.md`, frozen 2026-10-07). `docs/COMPAT.md` lists every test
-program and title with its result; `docs/CLEAN-ROOM.md` records the sources, crates and
-exposures.
+Fig is a from-scratch PlayStation emulator in Rust, Fruit Basket No. 4. The other fruits share
+its layout. Pear was the template for the workspace, the test harness, CI and the docs.
+Pomegranate (PS2) has an R3000A as its IOP, also with a high-level-emulated kernel. Fig only has
+a high-level-emulated kernel and never uses a BIOS. Mobile builds go through CORE-ABI v1.3
+(`docs/ffi-v1.3.md`, frozen 2026-10-07). `docs/COMPAT.md` lists every test program and title with
+its result, and `docs/CLEAN-ROOM.md` records the sources, crates and exposures.
 
 ## Ground rules
 
-- **Clean room.** Fig is written from psx-spx, the R3000 manuals, public SDK documentation and
+- Fig is clean-room. It's written from psx-spx, the R3000 manuals, public SDK documentation and
   test-program sources only. Mednafen/Beetle PSX, DuckStation/SwanStation,
   PCSX/PCSX-ReARMed/PCSX-Redux (OpenBIOS too), Avocado, ePSXe and the PS1 paths of RPCS3/PCSX2
-  are off-limits: no source, no diffs. A contribution that is derived from one of them cannot be
-  accepted. A psx-spx copy can live in `tools/ref/psx-spx` (gitignored; clone
+  are off-limits. That means no source and no diffs. I can't accept a contribution that's derived
+  from one of them. A psx-spx copy can live in `tools/ref/psx-spx` (gitignored; clone
   github.com/psx-spx/psx-spx.github.io).
-- **Disc images only. No BIOS dump, ever,** in any frontend or test. Direct boot
-  (`fig-core/src/boot.rs`) and the high-level-emulated kernel in Fig's own BIOS window
-  (`bios.rs`). The boot path stays behind `boot::Kernel` so that a low-level BIOS could drop in,
-  but none is built.
-- **Files:** `.cue` with its `.bin` tracks, `.chd`, a lone `.iso` or `.bin`, `.m3u` playlists and
+- Disc images only, and no BIOS dump in any frontend or test. Fig uses direct boot
+  (`fig-core/src/boot.rs`) and the high-level-emulated kernel in its own BIOS window (`bios.rs`).
+  The boot path stays behind `boot::Kernel` so that a low-level BIOS could drop in, but none is
+  built.
+- Files: `.cue` with its `.bin` tracks, `.chd`, a lone `.iso` or `.bin`, `.m3u` playlists and
   PS-X EXEs; memory cards are raw 128 KB `.mcd`.
-- **No per-game hacks** without a documented justification in `docs/COMPAT.md`. LibCrypt and
-  similar protections are out of scope: log the title in `docs/COMPAT.md`.
-- **Gates are gates.** A milestone is done only when its gate passes headless through
-  `cargo test`. Never weaken, skip or special-case a test. The MDEC gate ratchets: its floors
-  (`fig_core::mdec::gate`) are raised when the decode improves and never lowered without a
-  documented reason.
-- **Goldens are pinned only after review** of a contact sheet of the PNGs.
-- **Discs are never committed.** `FIG_TESTS_DIR` holds the test programs
-  (`scripts/fetch-tests.*`); `FIG_ROMS` points at your own discs, one folder each, with sha1s in
-  a `MANIFEST`. Fig reads them and never writes beside them; tests that need them skip when the
-  variable is unset.
-- **Branding.** Read `docs/branding/README.txt` before touching any UI, README, icon, window
-  title or about screen: Paper/Ink/Seed, the Archivo ExtraBold wordmark, red only as seeds
-  (points, never a fill), the `-small` mark below 32 px, the mark only where no game is. The
-  names and marks are not MIT-licensed (see `NOTICE`).
-- **Mobile is the long-term target.** The interpreter is the iOS engine (no JIT there). Keep
-  instruction fetch, the memory map and the rasteriser allocation-free and table-driven.
-- **Commits** are signed. Regressions block.
+- No per-game hacks without a documented justification in `docs/COMPAT.md`. LibCrypt and similar
+  protections are out of scope: log the title in `docs/COMPAT.md`.
+- A milestone is done only when its gate passes headless through `cargo test`. Don't weaken, skip
+  or special-case a test. The MDEC gate ratchets: its floors (`fig_core::mdec::gate`) are raised
+  when the decode improves and never lowered without a documented reason.
+- Goldens are pinned only after a contact sheet of the PNGs has been reviewed.
+- Discs are never committed. `FIG_TESTS_DIR` holds the test programs (`scripts/fetch-tests.*`);
+  `FIG_ROMS` points at your own discs, one folder each, with sha1s in a `MANIFEST`. Fig only
+  reads them and never writes next to them. Tests that need them are skipped when the variable
+  isn't set.
+- Read `docs/branding/README.txt` before touching any UI, README, icon, window title or about
+  screen: Paper/Ink/Seed, the Archivo ExtraBold wordmark, red only as seeds (points, never a
+  fill), the `-small` mark below 32 px, the mark only where no game is. The names and marks are
+  not MIT-licensed (see `NOTICE`).
+- Mobile is the long-term target. iOS doesn't allow a JIT, so the interpreter is the engine
+  there. Keep instruction fetch, the memory map and the rasteriser allocation-free and
+  table-driven.
+- Commits are signed. A change that causes a regression doesn't go in.
 
 ## Layout
 

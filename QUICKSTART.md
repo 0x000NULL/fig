@@ -2,20 +2,22 @@
 
 Fig is a PlayStation emulator, Fruit Basket No. 4. It has its own library, a pause panel,
 save-state slots, rewind, fast-forward and resume where you left off. It plays disc images: a
-`.cue` with its `.bin` tracks (one file or one per track), a `.chd` (as `chdman createcd` makes it), a lone `.iso` or `.bin`, an `.m3u` playlist of a multi-disc game's discs (one per line, relative to it), or a PS-X EXE.
-No BIOS file is needed, ever: Fig boots the disc directly and runs its own kernel.
+`.cue` with its `.bin` tracks (one file or one per track), a `.chd` (as `chdman createcd` makes
+it), a lone `.iso` or `.bin`, an `.m3u` playlist of a multi-disc game's discs (one per line,
+relative to it), or a PS-X EXE. You don't need a BIOS file, because Fig boots the disc directly
+and runs its own kernel.
 
 ## Run it
 
-- **Windows**: unzip, then double-click `fig.exe` or run it from a terminal.
-- **macOS** (x64 and arm64): run `tar xzf fig-*.tar.gz`, then `./fig`.
+- Windows: unzip, then double-click `fig.exe` or run it from a terminal.
+- macOS (x64 and arm64): run `tar xzf fig-*.tar.gz`, then `./fig`.
   - The binary isn't notarised, so the first launch may need *System Settings › Privacy &
     Security › Open Anyway*.
-- **Linux**: run `tar xzf fig-*.tar.gz`, then `./fig`. It needs ALSA (`libasound2`) and an X11
-  or XWayland display.
+- Linux: run `tar xzf fig-*.tar.gz`, then `./fig`. It needs ALSA (`libasound2`) and an X11 or
+  XWayland display.
 
-With no arguments the **library** opens. Add your game folder in *Settings › System*, or give it
-on the command line:
+If you run it with no arguments, the library opens. Add your game folder in *Settings › System*,
+or give it on the command line:
 
 ```
 fig --library "D:\Games\PS1"
@@ -51,9 +53,9 @@ now, F4 reset, F11 full screen, F12 screenshot.
 ## Files
 
 Memory card 1 is one card per game, `<data dir>/fig/cards/<game>.mcd` (raw 128 KB;
-`%APPDATA%\fig\cards` on Windows); the discs of a multi-disc game share it. Save states sit
-beside the disc as `<game>.s<N>.state`, each with a picture; slot 9 is the resume point. A save
-state never rolls the memory card back.
+`%APPDATA%\fig\cards` on Windows). The discs of a multi-disc game share it. Save states go next
+to the disc as `<game>.s<N>.state`, each with a picture. Slot 9 is the resume point. A save state
+never rolls the memory card back.
 
 ## What runs
 
@@ -61,5 +63,5 @@ state never rolls the memory card back.
 voices with reverb, CD audio tracks and XA streamed music and speech, at 44.1 kHz. The volume and
 the output device are in *Settings › Controls · Screen & sound*.
 
-The desktop player plugs in a digital pad (the SCPH-1080) in port 1; the analog DualShock, its
+The desktop player plugs in a digital pad (the SCPH-1080) in port 1. The analog DualShock, its
 sticks and rumble come with the mobile apps.
