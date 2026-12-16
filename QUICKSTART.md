@@ -1,11 +1,14 @@
 # Fig: quick start
 
-Fig is a PlayStation emulator, Fruit Basket No. 4. It has its own library, a pause panel,
-save-state slots, rewind, fast-forward and resume where you left off. It plays disc images: a
-`.cue` with its `.bin` tracks (one file or one per track), a `.chd` (as `chdman createcd` makes
-it), a lone `.iso` or `.bin`, an `.m3u` playlist of a multi-disc game's discs (one per line,
-relative to it), or a PS-X EXE. You don't need a BIOS file, because Fig boots the disc directly
-and runs its own kernel.
+Fig is a PlayStation emulator, Fruit Basket No. 4. It has its own library, a pause panel, save-state slots,
+rewind, fast-forward and resume where you left off. It plays disc images:
+- a `.cue` with its `.bin` tracks (one file or one per track)
+- a `.chd` (as `chdman createcd` makes it)
+- a lone `.iso` or `.bin`
+- an `.m3u` playlist of a multi-disc game's discs (one per line, relative to it)
+- a PS-X EXE
+
+You don't need a BIOS file, because Fig boots the disc directly and runs its own kernel.
 
 ## Run it
 
@@ -27,13 +30,13 @@ fig --no-resume "Some Game.cue"                 # start fresh, without the resum
 fig --fullscreen --exit-on-quit "Some Game.cue" # for launchers and the couch
 ```
 
-`--fullscreen` is for that run only (nothing is saved). `--exit-on-quit` makes Quit in the pause
-panel close the program instead of opening the library.
+`--fullscreen` is for that run only (nothing is saved). `--exit-on-quit` makes Quit in the pause panel close
+the program instead of opening the library.
 
 ## The picture
 
-Every PlayStation mode (256 to 640 pixels wide, 240 or 480 lines) is shown at 4:3, as a TV
-shows it. Integer scaling scales the 240-line picture by whole steps.
+Every PlayStation mode is shown at 4:3, as a TV shows it. That's 256 to 640 pixels wide, and 240 or
+480 lines. Integer scaling scales the 240-line picture by whole steps.
 
 ## Keys (defaults, rebindable in Settings)
 
@@ -46,21 +49,24 @@ shows it. Integer scaling scales the 240-line picture by whole steps.
 | L3 / R3 | E / R | stick clicks |
 | Select / Start | Right Shift / Enter | Select / Start |
 
-Esc pause, Tab fast-forward, Backspace (held) rewind, N frame step (paused), F5 save state, F7
-load state, F2 the states screen, F3 the next disc of a multi-disc game, F6 write the memory card
-now, F4 reset, F11 full screen, F12 screenshot.
+Other keys:
+- Esc pause, Tab fast-forward, Backspace (held) rewind, N frame step (paused)
+- F5 save state, F7 load state, F2 the states screen
+- F3 the next disc of a multi-disc game
+- F6 write the memory card now, F4 reset
+- F11 full screen, F12 screenshot
 
 ## Files
 
-Memory card 1 is one card per game, `<data dir>/fig/cards/<game>.mcd` (raw 128 KB;
-`%APPDATA%\fig\cards` on Windows). The discs of a multi-disc game share it. Save states go next
+Memory card 1 is one card per game: `<data dir>/fig/cards/<game>.mcd`. It's raw 128 KB
+(`%APPDATA%\fig\cards` on Windows). The discs of a multi-disc game share it. Save states go next
 to the disc as `<game>.s<N>.state`, each with a picture. Slot 9 is the resume point. A save state
 never rolls the memory card back.
 
 ## What runs
 
-`docs/COMPAT.md` lists every game and test checked. Sound is the console's own: the SPU's 24
-voices with reverb, CD audio tracks and XA streamed music and speech, at 44.1 kHz. The volume and
+`docs/COMPAT.md` lists every game and test checked. Sound is the console's own, at 44.1 kHz: the SPU's 24
+voices with reverb, CD audio tracks, and XA streamed music and speech. The volume and
 the output device are in *Settings › Controls · Screen & sound*.
 
 The desktop player plugs in a digital pad (the SCPH-1080) in port 1. The analog DualShock, its

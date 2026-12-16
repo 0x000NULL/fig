@@ -1,6 +1,7 @@
 # Fig
 
-Fig is a PlayStation (PS1) emulator for Windows, macOS and Linux, part of Fruit Basket: 15 console emulators and one launcher; no BIOS file needed.
+Fig is a PlayStation (PS1) emulator for Windows, macOS and Linux. It's part of Fruit Basket: 15 console
+emulators and one launcher. No BIOS file needed.
 
 <img src="docs/media/hero.gif" alt="Fig running Crash Bandicoot" width="480">
 
@@ -10,11 +11,11 @@ Or download Fig alone: https://projects.ethanaldrich.net/fruit-basket/fig/ · Co
 
 Write-up: [Writing a PlayStation emulator that needs no BIOS](https://ethanaldrich.org/blog/fig-no-bios)
 
-Fig is Fruit Basket No. 4. It's a from-scratch PlayStation emulator in Rust. It only plays discs and it never
-uses a BIOS. Fig boots the disc directly and high-level emulates the kernel.
+Fig is Fruit Basket No. 4. It's a PlayStation emulator written from scratch in Rust. It only plays discs, and
+it never uses a BIOS. Fig boots the disc directly and high-level emulates the kernel.
 
-`QUICKSTART.md` has the keys, the files it opens and how to run it. `CHANGELOG.md` has what changed, and
-`CONTRIBUTING.md` has building, testing and the project's rules. Compatibility is in `docs/COMPAT.md`, and the
+`QUICKSTART.md` has the keys, the files it opens and how to run it. `CHANGELOG.md` has what changed.
+`CONTRIBUTING.md` has building, testing and the project's rules. Compatibility is in `docs/COMPAT.md`. The
 sources Fig is written from are in `docs/SOURCES.md`.
 
 ```
@@ -22,4 +23,4 @@ cargo run --release -p fig-frontend -- --headless --frames 60 --dump out.png <di
 ```
 
 MIT licensed (see `LICENSE`). The Fruit Basket and Fig names, marks and icons are not covered
-by the MIT License; see `NOTICE`.
+by the MIT License. See `NOTICE`.

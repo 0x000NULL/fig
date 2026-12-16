@@ -1,11 +1,11 @@
 # Contributing to Fig
 
-Fig is a from-scratch PlayStation emulator in Rust, Fruit Basket No. 4. The other fruits share
+Fig is a PlayStation emulator, written from scratch in Rust. It's Fruit Basket No. 4. The other fruits share
 its layout. Pear was the template for the workspace, the test harness, CI and the docs.
 Pomegranate (PS2) has an R3000A as its IOP, also with a high-level-emulated kernel. Fig only has
 a high-level-emulated kernel and never uses a BIOS. Mobile builds go through CORE-ABI v1.3
 (`docs/ffi-v1.3.md`, frozen 2026-10-07). `docs/COMPAT.md` lists every test program and title with
-its result, and `docs/SOURCES.md` records the sources, crates and exposures.
+its result. `docs/SOURCES.md` records the sources, crates and exposures.
 
 ## Ground rules
 
@@ -13,28 +13,31 @@ its result, and `docs/SOURCES.md` records the sources, crates and exposures.
   test-program sources only. Mednafen/Beetle PSX, DuckStation/SwanStation,
   PCSX/PCSX-ReARMed/PCSX-Redux (OpenBIOS too), Avocado, ePSXe and the PS1 paths of RPCS3/PCSX2
   are off-limits. That means no source and no diffs. I can't accept a contribution that's derived
-  from one of them. A psx-spx copy can live in `tools/ref/psx-spx` (gitignored; clone
-  github.com/psx-spx/psx-spx.github.io).
+  from one of them. A psx-spx copy can live in `tools/ref/psx-spx`, which is gitignored.
+  To get it, clone github.com/psx-spx/psx-spx.github.io.
 - Disc images only, and no BIOS dump in any frontend or test. Fig uses direct boot
   (`fig-core/src/boot.rs`) and the high-level-emulated kernel in its own BIOS window (`bios.rs`).
-  The boot path stays behind `boot::Kernel` so that a low-level BIOS could drop in, but none is
-  built.
+  The boot path stays behind `boot::Kernel`, so a low-level BIOS could drop in. None is built.
 - Files: `.cue` with its `.bin` tracks, `.chd`, a lone `.iso` or `.bin`, `.m3u` playlists and
-  PS-X EXEs; memory cards are raw 128 KB `.mcd`.
+  PS-X EXEs. Memory cards are raw 128 KB `.mcd`.
 - No per-game hacks without a documented justification in `docs/COMPAT.md`. LibCrypt and similar
-  protections are out of scope: log the title in `docs/COMPAT.md`.
+  protections are out of scope. Log the title in `docs/COMPAT.md`.
 - A milestone is done only when its gate passes headless through `cargo test`. Don't weaken, skip
-  or special-case a test. The MDEC gate ratchets: its floors (`fig_core::mdec::gate`) are raised
-  when the decode improves and never lowered without a documented reason.
+  or special-case a test. The MDEC gate ratchets. Its floors (`fig_core::mdec::gate`) are raised
+  when the decode improves. They're never lowered without a documented reason.
 - Goldens are pinned only after a contact sheet of the PNGs has been reviewed.
-- Discs are never committed. `FIG_TESTS_DIR` holds the test programs (`scripts/fetch-tests.*`);
+- Discs are never committed. `FIG_TESTS_DIR` holds the test programs (`scripts/fetch-tests.*`).
   `FIG_ROMS` points at your own discs, one folder each, with sha1s in a `MANIFEST`. Fig only
   reads them and never writes next to them. Tests that need them are skipped when the variable
   isn't set.
 - Read `docs/branding/README.txt` before touching any UI, README, icon, window title or about
-  screen: Paper/Ink/Seed, the Archivo ExtraBold wordmark, red only as seeds (points, never a
-  fill), the `-small` mark below 32 px, the mark only where no game is. The names and marks are
-  not MIT-licensed (see `NOTICE`).
+  screen. In short:
+  - Paper/Ink/Seed, and the Archivo ExtraBold wordmark
+  - red only as seeds (points, never a fill)
+  - the `-small` mark below 32 px
+  - the mark only where no game is
+
+  The names and marks are not MIT-licensed (see `NOTICE`).
 - Mobile is the long-term target. iOS doesn't allow a JIT, so the interpreter is the engine
   there. Keep instruction fetch, the memory map and the rasteriser allocation-free and
   table-driven.
@@ -158,25 +161,26 @@ bash scripts/bench-m6.sh $FIG_ROMS        # the M6 speed gate (builds --profile 
 
 On Linux and macOS, `sh scripts/fetch-tests.sh tools/tests` does what `fetch-tests.ps1` does.
 `FIG_TESTS_REQUIRED=1` turns the "FIG_TESTS_DIR unset" skip into a failure (CI sets it). Run
-`.ps1` scripts with `pwsh -File` (Windows PowerShell spawned from Git Bash lacks
-`Get-FileHash`). Linux builds need the ALSA and udev headers (`libasound2-dev libudev-dev`).
+`.ps1` scripts with `pwsh -File`. Windows PowerShell spawned from Git Bash lacks `Get-FileHash`. Linux builds need the ALSA and udev headers (`libasound2-dev libudev-dev`).
 
 ## Shared docs
 
-The fruit-basket repository's `docs/` (ECOSYSTEM, LAUNCHER-CONTRACT, RELEASING, DEPS) cover
-re-pins, releases and launcher flags. The frontend uses basket-ui/basket-app/basket-build at tag
-v0.6.0. CORE-ABI is defined in the fruit-basket-ios repository's `docs/CORE-ABI.md` (v1.2; see
-also the pear repository's `docs/ffi-v1.2.md`); Fig's v1.3 additions are frozen in
-`docs/ffi-v1.3.md` (agreed with the iOS and Android apps 2026-10-07). Any change is a new
-CORE-ABI revision.
+The fruit-basket repository's `docs/` cover re-pins, releases and launcher flags: ECOSYSTEM,
+LAUNCHER-CONTRACT, RELEASING, DEPS. The frontend uses basket-ui/basket-app/basket-build at tag v0.6.0.
+CORE-ABI is defined in the fruit-basket-ios repository's `docs/CORE-ABI.md` (v1.2). See also the pear
+repository's `docs/ffi-v1.2.md`. Fig's v1.3 additions are frozen in `docs/ffi-v1.3.md`, agreed with the iOS
+and Android apps on 2026-10-07. Any change is a new CORE-ABI revision.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on GitHub-hosted runners on every push and pull request. It
-fetches the test programs (cached between runs), runs `cargo test --workspace` with
-`FIG_TESTS_REQUIRED=1`, builds fig-ffi for aarch64-apple-ios(-sim) and checks it for
-aarch64-linux-android. It does not build tests/roms: the EXEs are committed in tests/roms/bin,
-the build is reproducible, and `own_roms_are_current` checks bin/MANIFEST against the sources.
-`release.yml` runs the tests, then builds the windows-x64, linux-x64, macos-x64 and macos-arm64
-packages; only a `v*` tag publishes a release, with the .sha256s and the mobile apps' assets
-(the test disc from `fig-make-test-disc`, pinned by fig-test/tests/test_disc.rs, and hello.exe).
+`.github/workflows/ci.yml` runs on GitHub-hosted runners on every push and pull request. It:
+- fetches the test programs (cached between runs)
+- runs `cargo test --workspace` with `FIG_TESTS_REQUIRED=1`
+- builds fig-ffi for aarch64-apple-ios(-sim) and checks it for aarch64-linux-android
+
+It does not build tests/roms. The EXEs are committed in tests/roms/bin, and the build is reproducible.
+`own_roms_are_current` checks bin/MANIFEST against the sources.
+
+`release.yml` runs the tests, then builds the windows-x64, linux-x64, macos-x64 and macos-arm64 packages.
+Only a `v*` tag publishes a release. It comes with the .sha256s and the mobile apps' assets: the test disc
+from `fig-make-test-disc` (pinned by fig-test/tests/test_disc.rs) and hello.exe.
