@@ -15,7 +15,7 @@ uses a BIOS. Fig boots the disc directly and high-level emulates the kernel.
 
 `QUICKSTART.md` has the keys, the files it opens and how to run it. `CHANGELOG.md` has what changed, and
 `CONTRIBUTING.md` has building, testing and the project's rules. Compatibility is in `docs/COMPAT.md`, and the
-sources Fig is written from are in `docs/CLEAN-ROOM.md`.
+sources Fig is written from are in `docs/SOURCES.md`.
 
 ```
 cargo run --release -p fig-frontend -- --headless --frames 60 --dump out.png <disc.cue|program.exe>

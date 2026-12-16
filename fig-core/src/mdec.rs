@@ -450,7 +450,7 @@ impl Mdec {
     /// 13 bits. psx-spx's rounding ("(sum+0fffh)/2000h ... or so?") is open; the shifts here
     /// (the first pass truncated to 2 extra fractional bits, the second rounded) are the best of
     /// a search against ps1-tests mdec/8bit's hardware bytes: 54 of 64 exact, the rest within 1
-    /// (CLEAN-ROOM "observed rules"; COMPAT).
+    /// (SOURCES "observed rules"; COMPAT).
     fn idct(&self, blk: &mut [i16]) {
         let mut src = [0i32; 64];
         for (s, &v) in src.iter_mut().zip(blk.iter()) {

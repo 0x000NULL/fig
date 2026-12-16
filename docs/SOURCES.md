@@ -1,4 +1,4 @@
-# Clean-room record
+# Sources
 
 Fig is written from documentation and test-program sources only. It never copies emulator
 source, and it never uses a Sony BIOS: discs and EXEs are direct-booted and the kernel is

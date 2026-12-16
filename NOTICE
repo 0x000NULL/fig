@@ -34,4 +34,4 @@ Test data
 ---------
 Third-party test data (JaCzekanski/ps1-tests, SingleStepTests/r3000) is downloaded by
 scripts/fetch-tests.* at pinned versions and is never committed; its sources and licences are
-listed in docs/CLEAN-ROOM.md.
+listed in docs/SOURCES.md.

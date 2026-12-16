@@ -1,5 +1,5 @@
 //! CHD disc images (MAME's "Compressed Hunks of Data", as `chdman createcd` makes them), read
-//! through the `chd` crate (pure Rust, BSD-3-Clause; CLEAN-ROOM) behind fig-core's
+//! through the `chd` crate (pure Rust, BSD-3-Clause; SOURCES) behind fig-core's
 //! [`SectorSource`], so the core stays dependency-free.
 //!
 //! A CD CHD holds frames of 2352 sector bytes plus 96 subcode bytes, in hunks of a few frames.

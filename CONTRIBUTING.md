@@ -5,11 +5,11 @@ its layout. Pear was the template for the workspace, the test harness, CI and th
 Pomegranate (PS2) has an R3000A as its IOP, also with a high-level-emulated kernel. Fig only has
 a high-level-emulated kernel and never uses a BIOS. Mobile builds go through CORE-ABI v1.3
 (`docs/ffi-v1.3.md`, frozen 2026-10-07). `docs/COMPAT.md` lists every test program and title with
-its result, and `docs/CLEAN-ROOM.md` records the sources, crates and exposures.
+its result, and `docs/SOURCES.md` records the sources, crates and exposures.
 
 ## Ground rules
 
-- Fig is clean-room. It's written from psx-spx, the R3000 manuals, public SDK documentation and
+- Fig is written from psx-spx, the R3000 manuals, public SDK documentation and
   test-program sources only. Mednafen/Beetle PSX, DuckStation/SwanStation,
   PCSX/PCSX-ReARMed/PCSX-Redux (OpenBIOS too), Avocado, ePSXe and the PS1 paths of RPCS3/PCSX2
   are off-limits. That means no source and no diffs. I can't accept a contribution that's derived
@@ -79,7 +79,7 @@ fig-core/      no deps by default (feature `savestate`)
                to `audio` (cdaudio.rs). `fig-test --trace-cd` logs its registers
   gpu/         mod.rs (ports: GP0 parsed to exact word counts, fills, transfers, GP1, status, CLUT
                cache), raster.rs (polygons, rectangles, lines: one pixel pipeline; interpolation
-               rules from hardware VRAM dumps of test programs, see CLEAN-ROOM)
+               rules from hardware VRAM dumps of test programs, see SOURCES)
   kernel/      mod.rs (RAM layout, install, dispatch, Task engine for guest callbacks), exc.rs
                (TCB save, priority chains, default handlers, ReturnFromException), funcs.rs
                (A/B/C functions), printf.rs, file.rs (open/lseek/read/close on "cdrom:" via

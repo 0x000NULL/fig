@@ -33,7 +33,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 | SingleStepTests/r3000 (pinned 51e2274), all 55 files x 1000 | PASS | 55,000 / 55,000. Every field compared: r0-r31, HI, LO, PC, the branch delay state (target, in slot, taken), the load delay (register, value), EPC, TAR, CAUSE, and the bytes stored. One field rule, below |
 | ps1-tests cpu/cop | PASS | psx.log matched exactly (17 passes + Done). Taught: SWC0 raises CpU with CU0 clear even in kernel mode; an unknown COP0 command (`cop0 1Fh`) does nothing |
 | ps1-tests cpu/code-in-io | PASS | psx.log matched exactly. Taught: code runs from the SPU and DMA registers; the interrupt controller, the MDEC and the scratchpad raise IBE |
-| ps1-tests cpu/io-access-bitwidth | PASS (M4) | under the bitwidth rule (below). Fixed for it, from psx-spx: CD-ROM (DEV5, 8-bit SBUS) wide accesses are one byte access per byte at the same register unless DEV5's Auto Increment bit 13 is set; SIO0 MR keeps bits 0-5 and 8; SIO1 is register storage (MR bits 0-7, CR bit 6 resets, word stores CROP to 16 bits, 1F80105Ch reads "X ROR 8 AND 1F1Fh OR C0C0h"); DICR does not store bit 6 (observed, CLEAN-ROOM); the kernel printf prints `%#x` of 0 as "0" |
+| ps1-tests cpu/io-access-bitwidth | PASS (M4) | under the bitwidth rule (below). Fixed for it, from psx-spx: CD-ROM (DEV5, 8-bit SBUS) wide accesses are one byte access per byte at the same register unless DEV5's Auto Increment bit 13 is set; SIO0 MR keeps bits 0-5 and 8; SIO1 is register storage (MR bits 0-7, CR bit 6 resets, word stores CROP to 16 bits, 1F80105Ch reads "X ROR 8 AND 1F1Fh OR C0C0h"); DICR does not store bit 6 (observed, SOURCES); the kernel printf prints `%#x` of 0 as "0" |
 | ps1-tests cpu/access-time | M7: matches within 1 cycle but one cell | no assertions upstream ("manually compare"); see "Access timing (M7)" for the table. Open: SPUCNT 32-bit (an unaligned LWL+LWR pair), 78 for 38.94 |
 
 ## Kernel and system (M2)
@@ -47,7 +47,7 @@ ISO9660 and loaded, entry registers set as Exec does. Nothing executes yet (the 
 ", TEST_COUNT)` after "Failed tests", a line its psx.log lacks, so the log predates the build. Exactly one extra line, "Total tests: 1150", asserted at 1 |
 | ps1-tests gte-fuzz | PASS (M4) | START (fuzz valid commands, seed C0FFEEh, 50 samples): all 150,625 lines of its shipped `gte_valid_0xc0ffee_50.log` exact, in order. The README says the program "can be used to verify against real console" but does not state the log was recorded on hardware; if it came from an emulator it is a consistency check, not ground truth, and test-all and psx-spx win on any conflict |
 | ps1-tests dma/dpcr | PASS (M6) | its psx.log exact, with SPU DMA (channel 4): reads complete with DMA4 enabled in DPCR and time out with it disabled, at either priority |
-| ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (CLEAN-ROOM) |
+| ps1-tests spu/memory-transfer | PASS (M6) | all nine tests, under the stale-log rule (below): its psx.log lists seven, and build-158's binary also runs testDMAWriteToRamSyncMode0 and testDMAReadToRamSyncMode0; Fig passes both. The DMA timing tests take SyncMode 1 at 64 cycles per word (SOURCES) |
 | ps1-tests spu/ram-sandbox, stereo, test, toolbox | no reference | interactive tools without a psx.log; spu/playback ships only a README |
 | ps1-tests dma/chain-looping | M7: behaviour matches, timing open | a looping list now runs until the CPU stops it, with the CPU working between nodes: finished = false, irq = false for both looping chains, as on hardware (M6 stopped it with Brent's cycle detection and reported finished). The work under a looping list takes 20,552 cycles (hardware 25,632; with no DMA 16,056 for 16,040). See "DMA timing (M7)" |
 | ps1-tests dma/chopping | M7: mean error 1.0% | all 130 rows within 4% of hardware but two (-9.8%, -11.0%). See "DMA timing (M7)" |
@@ -295,7 +295,7 @@ from the TTY; the psx.log lines must then appear in the TTY as one contiguous ru
 arrives (a colour macroblock whole after Y4), with DREQ-gated SyncMode 1 on DMA0/DMA1; since
 2026-10-14 the output is timed (MDEC timing, below).
 The decode is not bit-exact: psx-spx says the hardware IDCT "results aren't perfect" next to
-its own formula, and gives the YUV fixed point as "unknown". The rules found are in CLEAN-ROOM.
+its own formula, and gives the YUV fixed point as "unknown". The rules found are in SOURCES.
 The gate (`fig-test/tests/mdec.rs`, ruled 2026-10-07) is the first
 non-exact one, so it ratchets: its floors are `fig_core::mdec::gate`, raised whenever the
 decode improves and never lowered without a ruling, and each test prints its measurements.
@@ -710,7 +710,7 @@ sha1s in
 
 ## Disc images: CHD (M8)
 
-The desktop reads CHD v5 through the chd crate (CLEAN-ROOM), each track a virtual file behind
+The desktop reads CHD v5 through the chd crate (SOURCES), each track a virtual file behind
 `SectorSource`. Tested: fig-test/tests/chd.rs (the test disc and SotN-shaped layouts, stored and
 unstored pregaps, the boot frame) and a full SotN conversion for the v1.0 kit (all 248,015
 sectors identical to the cue/bin, the title at its pinned hash). All of it uses fig-test's
