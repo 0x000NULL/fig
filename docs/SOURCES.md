@@ -5,6 +5,10 @@ source, and it never uses a Sony BIOS: discs and EXEs are direct-booted and the 
 high-level emulated in Fig's own 512K window at BFC00000h (`fig-core/src/bios.rs`). No frontend
 or test ever asks the player for a BIOS file.
 
+Most of the code is written by an AI coding agent. The lists below are the rules it worked
+under: what it could open and what it could not. They cover what was read while the code was
+written. What a model saw in training can't be checked the same way.
+
 This file records every source Fig uses, every third-party crate and its licence, and every
 known exposure to emulator source.
 
